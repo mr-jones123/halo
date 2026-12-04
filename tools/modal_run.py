@@ -60,7 +60,7 @@ def run_in_checkout(commit: str, argv: list[str]) -> int:
     if int(driver.split(".")[0]) < MIN_DRIVER or "H200" not in name:
         raise SystemExit(f"need one H200 on NVIDIA driver R{MIN_DRIVER}+ (CUDA 13.2), got {name} on {driver}")
     subprocess.run(["rm", "-rf", REPO], check=True)
-    subprocess.run(["git", "clone", "-q", "/src.git", REPO], check=True)
+    subprocess.run(["git", "clone", "-q", "--no-hardlinks", "/src.git", REPO], check=True)
     subprocess.run(["git", "checkout", "-q", "--detach", commit], cwd=REPO, check=True)
     subprocess.run(["git", "log", "-1", "--oneline"], cwd=REPO, check=True)
     try:
