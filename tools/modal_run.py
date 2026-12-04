@@ -8,11 +8,15 @@ cloned to /repo, and compare.py runs there, so only committed code is measured. 
 /repo instead of compare.py (a test, a profile), split as a shell would but started without one.
 """
 
+import os
 import shlex
 import subprocess
 from pathlib import Path
 
 import modal
+
+# The legacy Image Builder installs Modal's own aiohttp and typing_extensions over the image's, which breaks s3fs.
+os.environ.setdefault("MODAL_IMAGE_BUILDER_VERSION", "2025.06")
 
 BASE_COMMIT = "85b2d5569cf63d621ebe72243f0675e353854675"
 MIN_DRIVER = 580
