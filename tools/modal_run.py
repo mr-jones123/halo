@@ -3,7 +3,7 @@
     modal run tools/modal_run.py --cmd "show inkling2-mini-sft-lora-1gpu"
     modal run tools/modal_run.py --ref 85b2d5569cf6 --cmd "run <row> --repeats 3 --out /vol/results/noise"
 
-The image's own Halo at /workspace is never what runs: a bare clone of the checkout is mounted, ``--ref`` (default HEAD) is
+The image's own Halo at /workspace is never what runs: a git bundle of the checkout is mounted, ``--ref`` (default HEAD) is
 cloned to /repo, and compare.py runs there, so only committed code is measured. ``--argv`` runs another program in
 /repo instead of compare.py (a test, a profile), split as a shell would but started without one.
 """
@@ -22,17 +22,16 @@ os.environ.setdefault("MODAL_IMAGE_BUILDER_VERSION", "2025.06")
 BASE_COMMIT = "85b2d5569cf63d621ebe72243f0675e353854675"
 MIN_DRIVER = 580
 REPO = "/repo"
+BUNDLE = "/checkout.bundle"
 COMPARE = ["python", "scripts/benchmarks/reference/compare.py"]
 
 
-def snapshot_git_dir() -> str:
-    """A bare clone of this checkout's repository in a temporary directory: the live .git changes under a commit or a
-    fetch while Modal uploads it, which fails the image build."""
-    snapshot = tempfile.mkdtemp(prefix="halo-git-")
-    subprocess.run(
-        ["git", "clone", "-q", "--bare", "--no-hardlinks", str(Path(__file__).parents[1]), snapshot], check=True
-    )
-    return snapshot
+def bundle_checkout() -> str:
+    """Every ref of this checkout's repository as one git bundle in a temporary directory: the live .git changes under
+    a commit or a fetch while Modal uploads it, and an upload of a bare clone drops its empty refs directories."""
+    bundle = str(Path(tempfile.mkdtemp(prefix="halo-git-")) / "checkout.bundle")
+    subprocess.run(["git", "bundle", "create", "-q", bundle, "--all"], cwd=Path(__file__).parent, check=True)
+    return bundle
 
 
 image = (
@@ -49,7 +48,7 @@ image = (
             "GIT_CONFIG_VALUE_0": "*",
         }
     )
-    .add_local_dir(snapshot_git_dir() if modal.is_local() else "/src.git", "/src.git")
+    .add_local_file(bundle_checkout() if modal.is_local() else BUNDLE, BUNDLE)
 )
 app = modal.App("halo-reference", image=image)
 results = modal.Volume.from_name("halo-results", create_if_missing=True, version=2)
@@ -69,7 +68,7 @@ def run_in_checkout(commit: str, argv: list[str]) -> int:
     if int(driver.split(".")[0]) < MIN_DRIVER or "H200" not in name:
         raise SystemExit(f"need one H200 on NVIDIA driver R{MIN_DRIVER}+ (CUDA 13.2), got {name} on {driver}")
     subprocess.run(["rm", "-rf", REPO], check=True)
-    subprocess.run(["git", "clone", "-q", "--no-hardlinks", "/src.git", REPO], check=True)
+    subprocess.run(["git", "clone", "-q", BUNDLE, REPO], check=True)
     subprocess.run(["git", "checkout", "-q", "--detach", commit], cwd=REPO, check=True)
     subprocess.run(["git", "log", "-1", "--oneline"], cwd=REPO, check=True)
     try:
