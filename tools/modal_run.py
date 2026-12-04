@@ -3,7 +3,7 @@
     modal run tools/modal_run.py --cmd "show inkling2-mini-sft-lora-1gpu"
     modal run tools/modal_run.py --ref 85b2d5569cf6 --cmd "run <row> --repeats 3 --out /vol/results/noise"
 
-The image's own Halo at /workspace is never what runs: the checkout's .git is mounted, ``--ref`` (default HEAD) is
+The image's own Halo at /workspace is never what runs: a bare clone of the checkout is mounted, ``--ref`` (default HEAD) is
 cloned to /repo, and compare.py runs there, so only committed code is measured. ``--argv`` runs another program in
 /repo instead of compare.py (a test, a profile), split as a shell would but started without one.
 """
@@ -11,6 +11,7 @@ cloned to /repo, and compare.py runs there, so only committed code is measured. 
 import os
 import shlex
 import subprocess
+import tempfile
 from pathlib import Path
 
 import modal
@@ -22,13 +23,17 @@ BASE_COMMIT = "85b2d5569cf63d621ebe72243f0675e353854675"
 MIN_DRIVER = 580
 REPO = "/repo"
 COMPARE = ["python", "scripts/benchmarks/reference/compare.py"]
-# Empty inside the container, where nothing reads it.
-GIT_DIR = subprocess.run(
-    ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
-    cwd=Path(__file__).parent,
-    capture_output=True,
-    text=True,
-).stdout.strip()
+
+
+def snapshot_git_dir() -> str:
+    """A bare clone of this checkout's repository in a temporary directory: the live .git changes under a commit or a
+    fetch while Modal uploads it, which fails the image build."""
+    snapshot = tempfile.mkdtemp(prefix="halo-git-")
+    subprocess.run(
+        ["git", "clone", "-q", "--bare", "--no-hardlinks", str(Path(__file__).parents[1]), snapshot], check=True
+    )
+    return snapshot
+
 
 image = (
     modal.Image.from_registry("public.ecr.aws/whitecircle/halo:hopper")
@@ -44,7 +49,7 @@ image = (
             "GIT_CONFIG_VALUE_0": "*",
         }
     )
-    .add_local_dir(GIT_DIR or "/src.git", "/src.git")
+    .add_local_dir(snapshot_git_dir() if modal.is_local() else "/src.git", "/src.git")
 )
 app = modal.App("halo-reference", image=image)
 results = modal.Volume.from_name("halo-results", create_if_missing=True, version=2)
