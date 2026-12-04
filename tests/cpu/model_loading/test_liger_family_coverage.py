@@ -344,11 +344,17 @@ def test_the_glu_check_rejects_a_scaled_or_clamped_body():
         )
 
 
+# The attribute a head applies each declared transform field through; the fused loss reproduces each.
+_HEAD_TRANSFORM_ATTRIBUTES = {"logit_scale": "logit_scale", "softcap": "logit_softcap"}
+
+
 def _declared_head_attributes(spec, head_class_name: str) -> set[str]:
     """Specs resolve by class name, so a bare class of that name stands in for the native or remote head."""
     head_class = type(head_class_name, (), {})
     transform = resolve_head_transform_spec(head_class).transform(CONFIG_MAPPING[spec.model_types[0]]())
-    return {"logit_scale"} if transform.logit_scale is not None else set()
+    return {
+        attribute for field, attribute in _HEAD_TRANSFORM_ATTRIBUTES.items() if getattr(transform, field) is not None
+    }
 
 
 def test_declared_heads_do_nothing_the_fused_loss_would_drop(subtests):
