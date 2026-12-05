@@ -9,6 +9,7 @@ one H200 with the same loss and no higher peak memory. Base commit: `85b2d5569cf
 | [Profile of one step](research/step-profile.md) | Where a training step's time goes at 8k and at 1k |
 | [Methods](methods.md) | Each change: mechanism, files, microbenchmark, measured result |
 | [What did not work](research/negative-results.md) | Ideas dropped, with the measurement that dropped them, and ideas not yet tested |
+| [Related work](research/related-work.md) | The papers behind the model and the methods, and one untested lead from them |
 
 ## Status on Dec 5, 2026
 
