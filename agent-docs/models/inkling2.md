@@ -21,7 +21,7 @@ Per-axis support: [Compatibility matrix](README.md#compatibility-matrix). EP run
 
 ## EP layer
 
-`EPInkling2MoELayer` (`halo/distributed/expert_parallel/families/inkling2.py`) claims `Inkling2SparseMoeBlock` / `model_type: inkling2`, `inkling2_text`. It is the group-limited template at one group with no shared expert. The router logits run in fp32 even when a loader cast the router weight to the run dtype. The expert combine is the module's own `Inkling2SoftcappedSwiGLU`, so the two softcaps stay in the EP path.
+`EPInkling2MoELayer` (`halo/distributed/expert_parallel/families/inkling2.py`) claims `Inkling2SparseMoeBlock` / `model_type: inkling2`, `inkling2_text`. It is the group-limited template at one group with no shared expert. The router logits run in fp32 even when a loader cast the router weight to the run dtype. The expert combine is the module's `Inkling2SoftcappedSwiGLU` on the fused GLU kernel pair (`GluCombine.softcapped_silu`, logged as `glu_combine=softcapped_silu`), which reads the packed `[gate | up]` in place and computes in fp32 like the module. The caps are read off the module, and a module whose output differs from `softcap(gate) * sigmoid(gate) * softcap(up)` over a probe grid is refused at construction. `HALO_FUSED_GLU=0` runs the module's arithmetic eagerly.
 
 bf16 experts take the base fused-GLU storage, gather and sharded merge. That includes ETP (`tests/gpu/parallelism/ep/test_ep_family_vs_reference.py --family inkling2_text --expert-tp-size 2`, registered as EP+ETP on 4 GPUs).
 
@@ -58,7 +58,7 @@ The banks take no gradient. Expert adapters take each bank's logical `[E, K, N]`
 
 Attention adapters (the `linear` inside `q_proj`, `k_proj`, `v_proj`, `relative_position_bias` and `o_proj`) train under PEFT; expert adapters train as native grouped adapters ([PEFT](../optimization/peft.md#moe-models--expert-targets-and-full-trained-modules)). On the release both are frozen-bank LoRA. On tiny models `tests/gpu/trainers/lora/test_lora_merged_save_resume.py --family inkling2_text` runs bf16 expert and mixed adapters at ep1 and ep2 through a merged save and an exact resume, and checks that ep2 × cp2 is refused.
 
-Liger covers the weighted RMSNorm (Gemma casting mode), the cross-entropy and, on request (`fused_linear_cross_entropy: true`), the fused head loss on `Inkling2ForCausalLM` and the composite alike. The head's softcap and vocab cut are the family's declared head transform (`Inkling2HeadTransform`, `halo/models/head_transform.py`): the fused loss hands the softcap to Liger's kernel, which applies it to the fp32 logits as the head does, and offline GRPO's chunked log-prob sweep applies the same transform. The MLP stays eager: the softcapped SwiGLU has no fused kernel.
+Liger covers the weighted RMSNorm (Gemma casting mode), the cross-entropy and, on request (`fused_linear_cross_entropy: true`), the fused head loss on `Inkling2ForCausalLM` and the composite alike. The head's softcap and vocab cut are the family's declared head transform (`Inkling2HeadTransform`, `halo/models/head_transform.py`): the fused loss hands the softcap to Liger's kernel, which applies it to the fp32 logits as the head does, and offline GRPO's chunked log-prob sweep applies the same transform. Liger's MLP stays eager; the routed experts run the EP layer's fused softcapped combine (above).
 
 ### Adapters saved on 1.3.0rc2
 
