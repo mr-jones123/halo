@@ -58,8 +58,9 @@ hf_cache = modal.Volume.from_name("halo-hf-cache", create_if_missing=True, versi
 @app.function(
     gpu="H200",
     volumes={"/vol/hf": hf_cache, "/vol/results": results},
-    timeout=3 * 3600,
-    retries=modal.Retries(max_retries=3, initial_delay=5.0),
+    # A full row is one run in one container: a restarted one reads back none of the launches made before it.
+    timeout=10 * 3600,
+    retries=modal.Retries(max_retries=1, initial_delay=5.0),
 )
 def run_in_checkout(commit: str, argv: list[str]) -> int:
     query = ["nvidia-smi", "--query-gpu=name,driver_version", "--format=csv,noheader"]

@@ -20,4 +20,4 @@ Base against commit `3ee87b79`, 3 repeats per side, one H200. Only two of the ro
 | seq 1k, batch 1 | 1,129.7 | 1,130.9 | 1.000 (within noise) | 6.3% | 53.6 | 51.9 | pass |
 | seq 8k, batch 1 | 2,759.3 | 3,422.7 | 1.240 | 1.1% | 84.2 | 70.5 | pass |
 
-The full row (1k to 32k, each at batch 1 and at the largest batch that fits) has not been run.
+Every other point has launches saved and a preliminary ratio between 1.02 and 1.25 ([Methods](methods.md#full-row-preliminary)); the kit's result block for the whole row is not produced yet.

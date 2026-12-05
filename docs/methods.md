@@ -88,6 +88,29 @@ peak 72.4 to 70.5 GiB.
 
 Every head repeat gave the same losses as the other head repeats.
 
+
+## Full row, preliminary
+
+Medians of the launches saved by the per-length runs at `c43b4cba` against base, read from each launch's
+`recording.json`. These are not the kit's verdict: they carry no noise margin and no loss check, and three points have
+two repeats on one side. The largest batch is the largest the base fits.
+
+| Point | Base tokens/s | Head tokens/s | Ratio | Base peak GiB | Head peak GiB | Repeats (base / head) |
+|---|---|---|---|---|---|---|
+| seq 1k, batch 1 | 1,186.9 | 1,215.5 | 1.024 | 53.6 | 51.9 | 3 / 3 |
+| seq 1k, batch 16 | 2,699.1 | 3,306.9 | 1.225 | 119.2 | 91.8 | 3 / 3 |
+| seq 2k, batch 1 | 2,155.0 | 2,345.8 | 1.089 | 58.0 | 54.6 | 3 / 3 |
+| seq 2k, batch 8 | 2,867.6 | 3,572.6 | 1.246 | 119.2 | 91.8 | 2 / 3 |
+| seq 4k, batch 1 | 2,671.0 | 3,291.6 | 1.232 | 66.7 | 59.9 | 3 / 3 |
+| seq 4k, batch 5 | 2,902.8 | 3,608.9 | 1.243 | 136.6 | 102.4 | 2 / 2 |
+| seq 8k, batch 1 | 2,741.2 | 3,387.7 | 1.236 | 84.2 | 70.5 | 3 / 3 |
+| seq 8k, batch 2 | 2,815.8 | 3,485.9 | 1.238 | 119.2 | 91.8 | 2 / 3 |
+| seq 16k, batch 1 | 2,624.8 | 3,194.7 | 1.217 | 119.2 | 91.8 | 3 / 3 |
+
+32k does not fit on the base at batch 1; the head fits it at 134.2 GiB and 2,674.1 tokens/s, which the kit does not
+count. One `compare.py` run over the whole row, in one container, is still to produce the result block: a run split
+across containers read back none of the launches made in another.
+
 ## Tests
 
 | Test | Result at `3ee87b79` |
