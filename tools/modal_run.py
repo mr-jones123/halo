@@ -2,6 +2,7 @@
 
     modal run tools/modal_run.py --cmd "show inkling2-mini-sft-lora-1gpu"
     modal run tools/modal_run.py --ref 85b2d5569cf6 --cmd "run <row> --repeats 3 --out /vol/results/noise"
+    modal run --detach tools/modal_run.py --detach --cmd "run <row> --repeats 3 --out /vol/results/row"
 
 The image's own Halo at /workspace is never what runs: a git bundle of the checkout is mounted, ``--ref`` (default HEAD) is
 cloned to /repo, and compare.py runs there, so only committed code is measured. ``--argv`` runs another program in
@@ -79,9 +80,14 @@ def run_in_checkout(commit: str, argv: list[str]) -> int:
 
 
 @app.local_entrypoint()
-def main(cmd: str = "", argv: str = "", ref: str = "HEAD") -> None:
+def main(cmd: str = "", argv: str = "", ref: str = "HEAD", detach: bool = False) -> None:
     if bool(cmd) == bool(argv):
         raise SystemExit("pass exactly one of --cmd (compare.py arguments) or --argv (a program and its arguments)")
     commit = subprocess.run(["git", "rev-parse", f"{ref}^{{commit}}"], capture_output=True, text=True, check=True)
-    if code := run_in_checkout.remote(commit.stdout.strip(), shlex.split(argv) or COMPARE + shlex.split(cmd)):
+    args = (commit.stdout.strip(), shlex.split(argv) or COMPARE + shlex.split(cmd))
+    if detach:
+        # A spawned call outlives this client; a `.remote()` call is cancelled when the client loses its connection.
+        call = run_in_checkout.spawn(*args)
+        raise SystemExit(f"started {call.object_id}: follow it with `modal app logs`, results are on halo-results")
+    if code := run_in_checkout.remote(*args):
         raise SystemExit(code)
