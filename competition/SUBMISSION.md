@@ -38,7 +38,7 @@ Geometric mean over the reference row's points: 2404.6 to 2848.3 tokens/s/GPU, g
 python scripts/benchmarks/reference/compare.py measure inkling2-mini-sft-lora-1gpu --point 8192x1
 ```
 
-One GPU, measured on H200. The minutes it takes are not measured yet.
+One GPU, measured on H200. About 6 minutes from an empty scratch root and model cache.
 
 ## What it builds on
 
