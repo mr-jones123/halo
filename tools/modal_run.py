@@ -1,4 +1,5 @@
-"""Run the reference benchmarks of a commit of this checkout on one Modal H200, in Halo's Hopper image.
+"""Run the reference benchmarks of a commit of this checkout on one Modal GPU, in Halo's image for it: an H200 unless
+``MODAL_RUN_GPU`` names another type (H100, B200, B300).
 
     modal run tools/modal_run.py --cmd "show inkling2-mini-sft-lora-1gpu"
     modal run tools/modal_run.py --ref 85b2d5569cf6 --cmd "run <row> --repeats 3 --out /vol/results/noise"
@@ -22,6 +23,9 @@ os.environ.setdefault("MODAL_IMAGE_BUILDER_VERSION", "2025.06")
 
 BASE_COMMIT = "85b2d5569cf63d621ebe72243f0675e353854675"
 MIN_DRIVER = 580
+# Read again inside the container, where the image's environment carries it.
+GPU = os.environ.get("MODAL_RUN_GPU", "H200")
+IMAGE_TAG = "blackwell" if GPU.startswith("B") else "hopper"
 REPO = "/repo"
 BUNDLE = "/checkout.bundle"
 COMPARE = ["python", "scripts/benchmarks/reference/compare.py"]
@@ -36,10 +40,11 @@ def bundle_checkout() -> str:
 
 
 image = (
-    modal.Image.from_registry("public.ecr.aws/whitecircle/halo:hopper")
+    modal.Image.from_registry(f"public.ecr.aws/whitecircle/halo:{IMAGE_TAG}")
     .entrypoint([])
     .env(
         {
+            "MODAL_RUN_GPU": GPU,
             "HF_HOME": "/vol/hf",
             "REF_ROOT": "/vol/results/root",
             "REF_BASE": BASE_COMMIT,
@@ -57,7 +62,7 @@ hf_cache = modal.Volume.from_name("halo-hf-cache", create_if_missing=True, versi
 
 
 @app.function(
-    gpu="H200",
+    gpu=GPU,
     volumes={"/vol/hf": hf_cache, "/vol/results": results},
     # A full row is one run in one container: a restarted one reads back none of the launches made before it.
     timeout=10 * 3600,
@@ -67,8 +72,8 @@ def run_in_checkout(commit: str, argv: list[str]) -> int:
     query = ["nvidia-smi", "--query-gpu=name,driver_version", "--format=csv,noheader"]
     subprocess.run(query, check=True)
     name, driver = subprocess.run(query, capture_output=True, text=True, check=True).stdout.strip().split(", ")
-    if int(driver.split(".")[0]) < MIN_DRIVER or "H200" not in name:
-        raise SystemExit(f"need one H200 on NVIDIA driver R{MIN_DRIVER}+ (CUDA 13.2), got {name} on {driver}")
+    if int(driver.split(".")[0]) < MIN_DRIVER or GPU not in name:
+        raise SystemExit(f"need one {GPU} on NVIDIA driver R{MIN_DRIVER}+ (CUDA 13.2), got {name} on {driver}")
     subprocess.run(["rm", "-rf", REPO], check=True)
     subprocess.run(["git", "clone", "-q", BUNDLE, REPO], check=True)
     subprocess.run(["git", "checkout", "-q", "--detach", commit], cwd=REPO, check=True)
