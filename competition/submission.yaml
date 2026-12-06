@@ -210,10 +210,10 @@ writeup: ""         # address of your writeup on your HuggingFace Space or on Lo
                     # are out. Cover: what you did and why, method, results, how to
                     # reproduce, third-party materials, your team lead (Team lead: @your-github-handle), and
                     # a "Platforms used" section.
-artifacts: ["docs/results/inkling2-mini-sft-lora-1gpu/result.json", "docs/results/inkling2-mini-sft-lora-1gpu/report.txt"]       # paths with logs, traces or profiles
+artifacts: ["docs/results/inkling2-mini-sft-lora-1gpu/result.json", "docs/results/inkling2-mini-sft-lora-1gpu/report.txt", "docs/results/inkling2-mini-sft-lora-1gpu/launch-logs.tar.gz", "docs/results/b300-quick/result.json"]       # paths with logs, traces or profiles
 agents: [{name: "Ultron", model: "claude-fable-5-2"}, {name: "Ultron subagents", model: "claude-opus-5-5"}]          # coding agents used: - {name: "Claude Code", model: "..."}
 notes: "Measured with compare.py run on one Modal H200 in public.ecr.aws/whitecircle/halo:hopper through tools/modal_run.py, at commit e52d326f; later commits change only docs/ and competition/. The losses are not bit-identical to the base: the fused norm and the fused SwiGLU round differently."           # free form: anything else the judges should know
-limitations: "seq 1k at batch 1 is within noise. seq 32k does not fit on the base on an H200, so it is not measured. Only one H200 and EP1 were measured; Inkling 2 (Small) and multi-GPU layouts ran tests only. The two-rank CP fused-head CPU tests could not run on Modal. run.minutes and run.command were not timed from a fresh clone."     # free form: where it does not help, what it costs, what you did not test
+limitations: "seq 1k at batch 1 is within noise. seq 32k does not fit on the base on an H200, so it is not measured. The H200 row at EP1 is the result; two points on one B300 (docs/results/b300-quick) are supporting evidence; Inkling 2 (Small) and multi-GPU layouts ran tests only. The two-rank CP fused-head CPU tests could not run on Modal. run.minutes and run.command were not timed from a fresh clone."     # free form: where it does not help, what it costs, what you did not test
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.

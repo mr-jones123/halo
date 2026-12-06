@@ -71,6 +71,8 @@ Methods 2 and 3 were only measured as a pair.
 - Measured: one H200, EP1, the kit's row, 3 repeats. The reproduce command ran from a fresh clone on both commits,
   warm and with an empty cache (about 6 minutes), with matching batch digests.
 - Tests at the code's last change: CPU 631 passed, GPU kernel test 42 of 42 checks, GPU attention test 7 of 7.
+- Also measured: two points on one B300 in the Blackwell image, 1.242 at 8k and 1.184 at 32k, batch 1
+  ([Methods](methods.md#two-points-on-a-b300)).
 - Not verified: the ten two-rank CP fused-head tests, which cannot run on Modal; Inkling 2 (Small) beyond tests;
   multi-GPU layouts; any single method alone across the row.
 

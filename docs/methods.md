@@ -94,7 +94,8 @@ Every head repeat gave the same losses as the other head repeats.
 `compare.py run` over the whole row in one container, base `85b2d556` against `e52d326f` (methods 1 to 4), 3 repeats
 per side, one H200. The largest batch is the largest the base fits. The kit's record is
 [`result.json`](results/inkling2-mini-sft-lora-1gpu/result.json), its printed block
-[`report.txt`](results/inkling2-mini-sft-lora-1gpu/report.txt).
+[`report.txt`](results/inkling2-mini-sft-lora-1gpu/report.txt). The 57 launch logs are in
+[`launch-logs.tar.gz`](results/inkling2-mini-sft-lora-1gpu/launch-logs.tar.gz).
 
 | Point | Base tokens/s | Head tokens/s | Kit's speedup | Noise margin | Base peak GiB | Head peak GiB |
 |---|---|---|---|---|---|---|
@@ -109,6 +110,19 @@ per side, one H200. The largest batch is the largest the base fits. The kit's re
 | seq 16k, batch 1 | 2,603.1 | 3,169.3 | 1.218 | 1.0% | 119.2 | 91.8 |
 
 Gain: 1.184 (+18.4%), the geometric mean over the 9 points both sides fit, 8 of them outside noise. Every check (finite_loss, batch_digests, order, data, step1_loss, loss_band, loss_mean) passed on every repeat. seq 32k does not fit on the base at batch 1; the head fits it at 134.2 GiB and 2,668.9 tokens/s, which is not counted.
+
+## Two points on a B300
+
+The same comparison on one `NVIDIA B300` in Halo's Blackwell image, base `85b2d556` against `7bb88a82`, 3 repeats per
+side. It is supporting evidence, not part of the H200 result; the kit's record is
+[`result.json`](results/b300-quick/result.json).
+
+| Point | Base tokens/s | Head tokens/s | Kit's speedup | Noise margin | Base peak GiB | Head peak GiB |
+|---|---|---|---|---|---|---|
+| seq 8k, batch 1 | 3,909.0 | 4,853.5 | 1.242 | 1.0% | 84.2 | 70.5 |
+| seq 32k, batch 1 | 3,223.8 | 3,818.2 | 1.184 | 1.0% | 189.0 | 134.2 |
+
+Every check passed at both points. The base fits seq 32k on this card, which it does not on an H200.
 
 ## Tests
 
