@@ -5,38 +5,48 @@ update this file in the same commit as the manifest, and state no number here th
 
 ## Track
 
-- Track: <!-- for example opt-gemma or ft-gpt-oss -->
-- Model: <!-- its Hub ID, for example openai/gpt-oss-20b: the same value as extra.model in submission.yaml -->
-- Category (optimization tracks): <!-- data-processing | tokenization | sft-step-time | async-rl | weight-sync | other -->
-- Reference row (optimization tracks): <!-- the row ID, the same value as extra.reference_row in submission.yaml -->
-- Best-use tracks: <!-- modal, baseten, nebius, openrouter, firecrawl, lovable, white-circle, or none -->
-- Team lead: <!-- @github-handle -->
-- Branch of the public fork that holds the final code: <!-- for example work -->
+- Track: opt-inkling
+- Model: thinkingmachines/Inkling-2-Mini
+- Category (optimization tracks): sft-step-time
+- Reference row (optimization tracks): inkling2-mini-sft-lora-1gpu
+- Best-use tracks: none
+- Team lead: @mr-jones123
+- Branch of the public fork that holds the final code: work
 
 ## What changed and why
 
-<!-- Three to six sentences: what you changed, where in Halo, and why it is better. -->
+Four changes make Inkling 2 and Inkling-2-Mini SFT run fewer, larger operations per layer call. The Liger fused linear cross-entropy now takes the head's softcap and vocabulary cut, and Mini uses it by default, so the fp32 logits plane is never built (`halo/model_loading/liger`). The weightless RMSNorm runs on torch's fused `rms_norm`, and the compact relative logits are built contiguous in the attention kernel's layout, which removes a gradient copy per layer call (`halo/models/families/inkling2.py`). The experts' softcapped SwiGLU runs on the fused GLU Triton kernel pair (`halo/kernels/fused_glu.py`). The loss stays inside every check of the reference row, and peak memory falls at every point.
 
 ## Result
 
-<!-- The headline number without and with your change, the unit, and the conditions that fix it: GPU type and
-count, model, sequence length, batch size, seed, repeats. Then one line per measured point, slowdowns included. -->
+Geometric mean over the reference row's points: 2404.6 to 2848.3 tokens/s/GPU, gain 1.1845, on one H200, thinkingmachines/Inkling-2-Mini, seed 42, 3 repeats per side, 25 steps. seq 1k at batch 1 is within noise and counted as 1.0. seq 32k does not fit on the base and is not measured.
+
+- seq 1k, batch 1: 1087.0 to 1129.4 tokens/s/GPU
+- seq 1k, largest batch that fits (16): 2693.8 to 3294.7 tokens/s/GPU
+- seq 2k, batch 1: 2095.3 to 2238.1 tokens/s/GPU
+- seq 2k, largest batch that fits (8): 2859.1 to 3563.1 tokens/s/GPU
+- seq 4k, batch 1: 2660.0 to 3209.6 tokens/s/GPU
+- seq 4k, largest batch that fits (5): 2889.9 to 3603.5 tokens/s/GPU
+- seq 8k, batch 1: 2730.2 to 3387.4 tokens/s/GPU
+- seq 8k, largest batch that fits (2): 2804.9 to 3478.9 tokens/s/GPU
+- seq 16k, batch 1: 2603.1 to 3169.3 tokens/s/GPU
+- seq 16k, largest batch that fits (1): 2603.1 to 3169.3 tokens/s/GPU
 
 ## How to reproduce
 
 ```bash
-# the one command from run.command in submission.yaml
+python scripts/benchmarks/reference/compare.py measure inkling2-mini-sft-lora-1gpu --point 8192x1
 ```
 
-<!-- GPUs it needs, the GPU type you measured on, and how many minutes it takes. -->
+One GPU, measured on H200. The minutes it takes are not measured yet.
 
 ## What it builds on
 
-<!-- Anyone else's published work you reused, with links, or "nothing". The same entries as builds_on. -->
+Nothing listed yet.
 
 ## Limits
 
-<!-- Where it does not help, what it costs, what you did not test. -->
+seq 1k at batch 1 is within noise. seq 32k does not fit on the base on an H200. Only one H200 at EP1 was measured; Inkling 2 (Small) and multi-GPU layouts ran tests only. The losses are not bit-identical to the base.
 
 ## Acknowledgment
 

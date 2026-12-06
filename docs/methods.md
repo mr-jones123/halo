@@ -89,27 +89,26 @@ peak 72.4 to 70.5 GiB.
 Every head repeat gave the same losses as the other head repeats.
 
 
-## Full row, preliminary
+## Full row
 
-Medians of the launches saved by the per-length runs at `c43b4cba` against base, read from each launch's
-`recording.json`. These are not the kit's verdict: they carry no noise margin and no loss check, and three points have
-two repeats on one side. The largest batch is the largest the base fits.
+`compare.py run` over the whole row in one container, base `85b2d556` against `e52d326f` (methods 1 to 4), 3 repeats
+per side, one H200. The largest batch is the largest the base fits. The kit's record is
+[`result.json`](results/inkling2-mini-sft-lora-1gpu/result.json), its printed block
+[`report.txt`](results/inkling2-mini-sft-lora-1gpu/report.txt).
 
-| Point | Base tokens/s | Head tokens/s | Ratio | Base peak GiB | Head peak GiB | Repeats (base / head) |
+| Point | Base tokens/s | Head tokens/s | Kit's speedup | Noise margin | Base peak GiB | Head peak GiB |
 |---|---|---|---|---|---|---|
-| seq 1k, batch 1 | 1,186.9 | 1,215.5 | 1.024 | 53.6 | 51.9 | 3 / 3 |
-| seq 1k, batch 16 | 2,699.1 | 3,306.9 | 1.225 | 119.2 | 91.8 | 3 / 3 |
-| seq 2k, batch 1 | 2,155.0 | 2,345.8 | 1.089 | 58.0 | 54.6 | 3 / 3 |
-| seq 2k, batch 8 | 2,867.6 | 3,572.6 | 1.246 | 119.2 | 91.8 | 2 / 3 |
-| seq 4k, batch 1 | 2,671.0 | 3,291.6 | 1.232 | 66.7 | 59.9 | 3 / 3 |
-| seq 4k, batch 5 | 2,902.8 | 3,608.9 | 1.243 | 136.6 | 102.4 | 2 / 2 |
-| seq 8k, batch 1 | 2,741.2 | 3,387.7 | 1.236 | 84.2 | 70.5 | 3 / 3 |
-| seq 8k, batch 2 | 2,815.8 | 3,485.9 | 1.238 | 119.2 | 91.8 | 2 / 3 |
-| seq 16k, batch 1 | 2,624.8 | 3,194.7 | 1.217 | 119.2 | 91.8 | 3 / 3 |
+| seq 1k, batch 1 | 1,087.0 | 1,129.4 | 1.000 (within noise) | 26.5% | 53.6 | 51.9 |
+| seq 1k, batch 16 | 2,693.8 | 3,294.7 | 1.223 | 1.0% | 119.2 | 91.8 |
+| seq 2k, batch 1 | 2,095.3 | 2,238.1 | 1.068 | 2.5% | 58.0 | 54.6 |
+| seq 2k, batch 8 | 2,859.1 | 3,563.1 | 1.246 | 1.0% | 119.2 | 91.8 |
+| seq 4k, batch 1 | 2,660.0 | 3,209.6 | 1.207 | 1.0% | 66.7 | 59.9 |
+| seq 4k, batch 5 | 2,889.9 | 3,603.5 | 1.247 | 1.0% | 136.6 | 102.4 |
+| seq 8k, batch 1 | 2,730.2 | 3,387.4 | 1.241 | 1.0% | 84.2 | 70.5 |
+| seq 8k, batch 2 | 2,804.9 | 3,478.9 | 1.240 | 1.0% | 119.2 | 91.8 |
+| seq 16k, batch 1 | 2,603.1 | 3,169.3 | 1.218 | 1.0% | 119.2 | 91.8 |
 
-32k does not fit on the base at batch 1; the head fits it at 134.2 GiB and 2,674.1 tokens/s, which the kit does not
-count. One `compare.py` run over the whole row, in one container, is still to produce the result block: a run split
-across containers read back none of the launches made in another.
+Gain: 1.184 (+18.4%), the geometric mean over the 9 points both sides fit, 8 of them outside noise. Every check (finite_loss, batch_digests, order, data, step1_loss, loss_band, loss_mean) passed on every repeat. seq 32k does not fit on the base at batch 1; the head fits it at 134.2 GiB and 2,668.9 tokens/s, which is not counted.
 
 ## Tests
 
@@ -122,6 +121,6 @@ across containers read back none of the launches made in another.
 
 ## Not covered
 
-- Ten of the row's twelve points, including every largest-batch point and 16k and 32k.
+- seq 32k, which does not fit on the base.
 - Inkling 2 (Small): methods 2 to 4 patch its classes too, and only its CPU and kernel tests ran.
 - Multi-GPU layouts.
