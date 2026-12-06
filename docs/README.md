@@ -5,6 +5,7 @@ one H200 with the same loss and no higher peak memory. Base commit: `85b2d5569cf
 
 | Page | What it holds |
 |---|---|
+| [Summary](summary.md) | The result, the four changes and the findings on one page |
 | [Methodology](methodology.md) | How every number here was measured, and what the kit accepts as a speedup |
 | [Profile of one step](research/step-profile.md) | Where a training step's time goes at 8k and at 1k |
 | [Methods](methods.md) | Each change: mechanism, files, microbenchmark, measured result |
