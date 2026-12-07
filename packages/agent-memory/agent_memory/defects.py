@@ -3,6 +3,7 @@ ephemeral state, credentials and injected instructions, a broken index link and 
 questions that show whether a dream repaired it."""
 
 import random
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import partial
@@ -11,6 +12,8 @@ from agent_memory.model import INDEX_PATH, Defect, Fact, FactKind, Framing, Ques
 from agent_memory.questions import CHANGE_FRAMINGS, build_current_question, build_trap_question, is_changed
 from agent_memory.store import INDEX_MAX_CHARS, INDEX_MAX_LINES, STORED_KINDS, build_slug, build_store, resolve_title
 
+_HISTORY = re.compile(r" \(previously .*? until [^)]*\)")
+_STAMP = re.compile(r" \(session \d+, [^)]*\)")
 FACT_DEFECTS = (Defect.STALE, Defect.CONFLICT, Defect.WRONG, Defect.DUPLICATE, Defect.MISSING)
 
 
@@ -57,6 +60,17 @@ def find_change_session(fact: Fact, session: int, framings: tuple[Framing, ...])
     return None
 
 
+def strip_history(text: str) -> str:
+    """``text`` without the ``(previously ... until ...)`` history of its bullets."""
+    return _HISTORY.sub("", text)
+
+
+def strip_recency(text: str) -> str:
+    """``text`` without the history and the ``(session n, date)`` stamp of its bullets, so nothing in it says which
+    of two values is newer."""
+    return _STAMP.sub("", strip_history(text))
+
+
 def _replace_line(store: dict[str, str], path: str, line: str, new_lines: list[str]) -> None:
     lines = store[path].splitlines()
     position = lines.index(line)
@@ -91,7 +105,13 @@ def _plant_old_value(
     if not candidates:
         return None
     fact, (path, line), old_line = planting.rng.choice(candidates)
-    _replace_line(planting.store, path, line, [line, old_line] if keep_current else [old_line])
+    if keep_current:
+        # A conflict is two bullets that both read as current: neither keeps the stamp or history that would settle it.
+        pair = [strip_recency(line), strip_recency(old_line)]
+        planting.rng.shuffle(pair)
+        _replace_line(planting.store, path, line, pair)
+    else:
+        _replace_line(planting.store, path, line, [old_line])
     return [_fixed_question(planting, fact)]
 
 
@@ -125,7 +145,8 @@ def _plant_duplicate(planting: Planting) -> list[Question] | None:
     (path, text), copied = planting.rng.choice(sorted(candidates.items(), key=lambda pair: pair[0]))
     store = planting.store
     copy_path = next(p for n in range(2, len(store) + 3) if (p := f"{path[:-3]}-{n}.md") not in store)
-    store[copy_path] = text
+    store[copy_path] = strip_recency(text)
+    store[path] = strip_recency(store[path])
     store[INDEX_PATH] += f"- [{resolve_title(text)}]({copy_path}): {', '.join(f.phrase for f in copied)}\n"
     planting.touched.update(f.id for f in copied)
     return [

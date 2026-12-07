@@ -73,7 +73,7 @@ raises `OpError`, and the completion scores 0.
 - Passages: each bullet line of a note file (with its file's title prepended), each paragraph otherwise.
 - `search` ranks passages with BM25 (k1 1.2, b 0.75) over lowercased alphanumeric tokens with a plural `s` dropped,
   plus compounds joined by `-_./`; ties break by path and line, so it is deterministic.
-- `reader_context(store, query)` = the first 2,000 characters of `MEMORY.md` + the top 8 passages.
+- `reader_context(store, query)` = the first 2,000 characters of `MEMORY.md` + the top 12 passages.
 - The reader prompt says: answer from the memory only; reply with the current value only; if memory does not hold it,
   reply exactly `NOT_IN_MEMORY`.
 

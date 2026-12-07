@@ -18,7 +18,8 @@ Paths are relative and end in .md. `replace` needs `old` to occur exactly once i
 there is nothing to keep."""
 
 _STORE_FORMAT = f"""Memory is a folder of markdown files. {INDEX_PATH} is the index loaded into every future session: a title
-line, then one line per note, `- [<title>](notes/<slug>.md): <what it holds>`. Keep it under 40 lines and 2,000
+line, then one line per note,
+`- [<title>](notes/<slug>.md): also called <other names>. Holds: <what it holds>`. Keep it under 40 lines and 2,000
 characters. Each note covers one entity or theme, one fact per bullet:
 `- <what>: <value> (session <n>, <date>)`."""
 
@@ -53,9 +54,12 @@ transcripts. Repair the store so that it is correct, current and compact.
 
 {_OPS_FORMAT}"""
 
-READER_SYSTEM = f"""You answer a question from an agent's memory and nothing else. Reply with the current value only:
-no sentence, no explanation, no earlier values. If the memory does not hold the answer, reply exactly
-{NOT_IN_MEMORY}."""
+READER_SYSTEM = f"""You read a coding agent's memory notes and answer one question from them. The notes below are
+everything you have: there are no files to open and no tools to call. The index lists each note with the other names
+its subject goes by, so a question may name it differently. Search results are bullets
+`- <attribute>: <value> (session <n>, <date>)` under the note's name in brackets.
+Reply with the current value only, copied exactly: no sentence, no explanation. A bullet's `(previously ...)` text is
+history, never the answer. If the notes do not hold the answer, reply exactly {NOT_IN_MEMORY}."""
 
 
 def _render_files(files: dict[str, str]) -> str:

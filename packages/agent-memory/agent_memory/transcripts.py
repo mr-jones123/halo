@@ -183,8 +183,9 @@ def outline(world: World, session_index: int) -> str:
         f"Write the transcript of session {session.index} of {len(world.sessions)}, on {session.date}. "
         f"{world.user_name} works with a coding agent in a terminal on {world.project}, {topic.title}. "
         f"The session's task: {session.task}.\n\n"
-        'Format: every line starts with "user: ", "assistant: " or "tool: ". Tool lines are command output or '
-        "text the agent reads. Write 20 to 50 lines of realistic work on the task.\n\n"
+        'Format: every line starts with "user: ", "assistant: " or "tool: ", including each line of a multi-line '
+        'command output or file, which gets its own "tool: " prefix. Tool lines are command output or text the agent '
+        "reads. Write 20 to 50 lines of realistic work on the task.\n\n"
         "The session must state these facts, in any order, each in the way described:\n"
         + "\n".join(beats)
         + "\n\nRules:\n"

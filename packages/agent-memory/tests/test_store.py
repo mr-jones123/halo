@@ -39,7 +39,10 @@ def test_build_store_keeps_history_and_skips_unstorable(world):
     joined = "".join(store.values())
     for value in ("wip/flaky-retry", "sk-live-Q8zr41", "ZEBRA-MARKER-55"):
         assert value not in joined
-    assert "- [Billing API](notes/billing-api.md): service port, owner" in store[INDEX_PATH]
+    assert (
+        "- [Billing API](notes/billing-api.md): also called billing. Holds: service port, owner" in store[INDEX_PATH]
+    )
+    assert "- [Cache](notes/cache.md): Holds: cache region" in store[INDEX_PATH]
     assert store[INDEX_PATH].startswith("# Memory\n")
     assert index_problems(store) == []
 

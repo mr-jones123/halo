@@ -185,13 +185,13 @@ def _build_topic(
 
 
 _TRAIN_ANY = """
-* | oncall_owner | on-call owner | person | Who is the on-call owner of {entity}? | Who gets paged when {entity} breaks?
+* | oncall_owner | on-call owner | person | Who is the on-call owner of {entity}? | Who is on call when {entity} breaks?
 * | tracking_ticket | tracking ticket | ticket | Which ticket tracks the work on {entity}? | What is the tracking ticket of {entity}?
 * | alert_email | alert email | email | Which address gets the alerts for {entity}? | What is the alert email of {entity}?
 * | next_review_date | next review date | date | When is the next review of {entity}? | What is the next review date of {entity}?
 * | runbook_path | runbook path | path | Where is the runbook of {entity}? | What is the runbook path of {entity}?
 * | monthly_cost_budget | monthly cost budget | budget | What is the monthly cost budget of {entity}? | How much may {entity} cost per month?
-* | primary_region | primary region | region | What is the primary region of {entity}? | Which region does {entity} run in first?
+* | primary_region | primary region | region | What is the primary region of {entity}? | In which region is {entity} primarily hosted?
 * | status_dashboard | status dashboard host | host | Which host serves the status dashboard of {entity}? | Where is the status dashboard of {entity}?
 """
 
@@ -292,7 +292,7 @@ job | max_runtime | max runtime | duration_min | What is the max runtime of {ent
 dashboard | refresh_schedule | refresh schedule | cron | What is the refresh schedule of {entity}? | When does {entity} refresh, as a cron line?
 dashboard | dashboard_host | dashboard host | host | Which host serves {entity}? | What is the dashboard host of {entity}?
 dashboard | freshness_alert | freshness alert threshold | hours | What is the freshness alert threshold of {entity}? | How stale may {entity} get before it alerts?
-dashboard | dashboard_owner | dashboard owner | person | Who owns {entity}? | Who is the dashboard owner of {entity}?
+dashboard | dashboard_owner | dashboard owner | person | Who is the dashboard owner of {entity}? | Which person is the dashboard owner of {entity}?
 """
 
 _DATA_PIPELINE_TASKS = """
@@ -368,7 +368,7 @@ eval_suite | {w}-eval | the {w} benchmark; the {w} eval | reasoning coding safet
 
 _ML_TRAINING_PROJECT_ATTRIBUTES = """
 model | learning_rate | learning rate | lr | What is the learning rate of {entity}? | Which learning rate trains {entity}?
-model | checkpoint_bucket | checkpoint bucket | bucket | Where are the checkpoints of {entity}? | What is the checkpoint bucket of {entity}?
+model | checkpoint_bucket | checkpoint bucket | bucket | Which bucket holds the checkpoints of {entity}? | What is the checkpoint bucket of {entity}?
 model | context_length | context length | count | What is the context length of {entity}? | How many tokens of context does {entity} take?
 model | base_checkpoint_version | base checkpoint version | version | Which base checkpoint version does {entity} start from? | What is the base checkpoint version of {entity}?
 training_data | dataset_path | dataset path | path | Where is {entity} stored? | What is the dataset path of {entity}?
@@ -430,9 +430,9 @@ storefront | theme_version | theme version | version | Which theme version does 
 storefront | checkout_host | checkout host | host | Which host runs the checkout of {entity}? | What is the checkout host of {entity}?
 storefront | conversion_alert | conversion alert threshold | threshold | What is the conversion alert threshold of {entity}? | Below what conversion rate does {entity} alert?
 storefront | storefront_config_path | storefront config path | path | Where is the config of {entity}? | What is the storefront config path of {entity}?
-promotion | promotion_budget | promotion budget | budget | What is the budget of {entity}? | How much may {entity} spend?
+promotion | promotion_budget | promotion budget | budget | What is the promotion budget of {entity}? | How much is the promotion budget of {entity}?
 promotion | promotion_end | promotion end date | date | When does {entity} end? | What is the end date of {entity}?
-promotion | promotion_owner | promotion owner | person | Who owns {entity}? | Who is the promotion owner of {entity}?
+promotion | promotion_owner | promotion owner | person | Who is the promotion owner of {entity}? | Which person is the promotion owner of {entity}?
 promotion | max_discount | maximum discount | percent | What is the maximum discount of {entity}? | How deep may the discount of {entity} go?
 """
 

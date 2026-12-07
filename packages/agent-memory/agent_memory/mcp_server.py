@@ -17,7 +17,7 @@ from agent_memory.chat import ChatClient, add_endpoint_args, build_role_client
 from agent_memory.model import INDEX_PATH, Item, Task
 from agent_memory.prompts import resolve_relevant_notes
 from agent_memory.roles import build_task_item, resolve_writer_step
-from agent_memory.store import reader_context
+from agent_memory.store import READER_PASSAGES, reader_context
 
 logger = logging.getLogger(__name__)
 
@@ -145,7 +145,7 @@ class MemoryServer:
             "index": self.index,
         }
 
-    def recall(self, query: str, k: int = 8) -> str:
+    def recall(self, query: str, k: int = READER_PASSAGES) -> str:
         """The index head and the top ``k`` passages for ``query``."""
         return reader_context(load_store(self.root), query, k=k)
 

@@ -14,6 +14,9 @@ from agent_memory.records import OP_FIELDS
 
 INDEX_MAX_LINES = 40
 INDEX_MAX_CHARS = 2000
+# Enough for a question that names its attribute in other words to still reach the entity's bullet in a note of
+# about ten facts.
+READER_PASSAGES = 12
 BM25_K1 = 1.2
 BM25_B = 0.75
 STORED_KINDS = (FactKind.DURABLE, FactKind.CHANGING)
@@ -41,6 +44,12 @@ class Passage:
 def build_slug(name: str) -> str:
     """``name`` as a lowercase, hyphen-joined file stem."""
     return "-".join(_WORD.findall(name.casefold())) or "note"
+
+
+def build_index_summary(aliases: tuple[str, ...], phrases: list[str]) -> str:
+    """What an index line says after its link: the note's other names, then what it holds."""
+    names = f"also called {', '.join(aliases)}. " if aliases else ""
+    return f"{names}Holds: {', '.join(phrases)}"
 
 
 def _fact_bullet(fact: Fact, through_session: int, dates: dict[int, str]) -> str:
@@ -79,7 +88,9 @@ def build_store(world: World, through_session: int) -> dict[str, str]:
             path = f"notes/{build_slug(entity.name)}-{build_slug(entity.id)}.md"
         bullets = [_fact_bullet(f, through_session, dates) for f in facts]
         store[path] = "\n".join([f"# {entity.name}", *bullets]) + "\n"
-        index_lines.append(f"- [{entity.name}]({path}): {', '.join(f.phrase for f in facts)}")
+        index_lines.append(
+            f"- [{entity.name}]({path}): {build_index_summary(entity.aliases, [f.phrase for f in facts])}"
+        )
     return {INDEX_PATH: "\n".join(index_lines) + "\n", **store}
 
 
@@ -260,7 +271,7 @@ def search(store: dict[str, str], query: str, k: int) -> list[Passage]:
     return ranked[:k]
 
 
-def reader_context(store: dict[str, str], query: str, k: int = 8) -> str:
+def reader_context(store: dict[str, str], query: str, k: int = READER_PASSAGES) -> str:
     """What the reader sees for ``query``: the first 2,000 characters of the index, then the top ``k`` passages as
     ``<path>:<line>: <text>``, leaving out index lines the head already shows in full."""
     head = store.get(INDEX_PATH, "")[:INDEX_MAX_CHARS]
