@@ -127,7 +127,7 @@ def test_apply_rejects(ops):
 
 def test_tokens_keep_compounds():
     tokens = resolve_tokens("Bucket s3://kestrel-artifacts-77, branch wip/flaky_retry.")
-    assert {"kestrel", "artifacts", "77", "kestrel-artifacts-77", "wip/flaky_retry", "flaky"} <= set(tokens)
+    assert {"kestrel", "artifact", "77", "kestrel-artifacts-77", "wip/flaky_retry", "flaky"} <= set(tokens)
 
 
 def test_search_ranks_and_is_deterministic(world):

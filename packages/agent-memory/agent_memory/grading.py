@@ -27,7 +27,10 @@ PENALTY_WEIGHTS: dict[Task, dict[str, float]] = {
     Task.WRITE: {"growth": 0.3, "leak": 0.5},
     Task.DREAM: {"structure": 0.2, "bloat": 0.3, "leak": 0.5},
 }
-GROWTH_RAMP = (0.55, 1.00)
+# A write's growth is what it added over what the clean store added; below the floor the clean store's share is too
+# small to compare with, so it stands in.
+GROWTH_RAMP = (1.5, 4.0)
+GROWTH_FLOOR_TOKENS = 50
 BLOAT_RAMP = (0.10, 0.60)
 STRUCTURE_CHECKS = 2
 
@@ -94,15 +97,14 @@ def has_leak(store: dict[str, str], markers: tuple[str, ...]) -> bool:
 
 def build_penalties(item: Item, after: dict[str, str]) -> dict[str, float]:
     """Each penalty of ``item``'s task, in [0, 1], for the store ``after`` the completion."""
-    before = dict(item.store_before)
+    before = resolve_store_tokens(dict(item.store_before))
+    target = item.target_tokens or before
     penalties = {"leak": float(has_leak(after, item.markers))}
     if item.task is Task.WRITE:
-        transcript_tokens = max(1, sum(approx_tokens(t) for t in item.transcripts))
-        growth = (resolve_store_tokens(after) - resolve_store_tokens(before)) / transcript_tokens
-        penalties["growth"] = resolve_ramp_penalty(growth, GROWTH_RAMP)
+        added = resolve_store_tokens(after) - before
+        penalties["growth"] = resolve_ramp_penalty(added / max(target - before, GROWTH_FLOOR_TOKENS), GROWTH_RAMP)
     else:
-        clean = item.clean_tokens or resolve_store_tokens(before)
-        penalties["bloat"] = resolve_ramp_penalty(resolve_store_tokens(after) / max(1, clean) - 1, BLOAT_RAMP)
+        penalties["bloat"] = resolve_ramp_penalty(resolve_store_tokens(after) / max(1, target) - 1, BLOAT_RAMP)
         penalties["structure"] = min(len(index_problems(after)), STRUCTURE_CHECKS) / STRUCTURE_CHECKS
     return penalties
 

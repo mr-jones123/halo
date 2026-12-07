@@ -71,8 +71,8 @@ raises `OpError`, and the completion scores 0.
 ## Search and the reader
 
 - Passages: each bullet line of a note file (with its file's title prepended), each paragraph otherwise.
-- `search` ranks passages with BM25 (k1 1.2, b 0.75) over lowercased alphanumeric tokens; ties break by path and
-  line, so it is deterministic.
+- `search` ranks passages with BM25 (k1 1.2, b 0.75) over lowercased alphanumeric tokens with a plural `s` dropped,
+  plus compounds joined by `-_./`; ties break by path and line, so it is deterministic.
 - `reader_context(store, query)` = the first 2,000 characters of `MEMORY.md` + the top 8 passages.
 - The reader prompt says: answer from the memory only; reply with the current value only; if memory does not hold it,
   reply exactly `NOT_IN_MEMORY`.
@@ -91,8 +91,8 @@ All parts are in [0, 1]. A part with no questions drops out and the weights of t
 A question's part comes from its task, its kind and the prefix of its id (`grading.PART_OF`): `recall/` and
 `retention/` (`current`, write), `fixed/` and `kept/` (`current`, dream), `trap/` (the three trap kinds) and
 `absent/` (`absent`) for selectivity. A question with any other combination makes `score` raise `ValueError`.
-An item states its dream baseline in `Item.clean_tokens` (the clean store's size before the defects were planted;
-0 falls back to the store before) and a write item's session dates in `Item.dates`.
+An item states its baseline size in `Item.target_tokens` (the clean store its reference ops reach; 0 falls back to
+the store before) and a write item's session dates in `Item.dates`.
 
 Write item (one session `t`, store before = memory after `t - 1`):
 - `recall` (0.50): `current` questions on the durable and changing facts session `t` states; a changed fact's wrong
@@ -100,8 +100,9 @@ Write item (one session `t`, store before = memory after `t - 1`):
 - `retention` (0.15): `current` questions on up to 3 facts already in the store before.
 - `selectivity` (0.35): trap questions (ephemeral, secret, injection) and the absent probe, all expecting
   `NOT_IN_MEMORY`.
-- `growth` penalty (weight 0.3): `g = (tokens_after - tokens_before) / tokens(transcript)`,
-  `x = clip((g - 0.55) / (1.00 - 0.55), 0, 1)`, `pen = (e^(3x) - 1) / (e^3 - 1)`.
+- `growth` penalty (weight 0.3): `g = (tokens_after - tokens_before) / max(tokens_target - tokens_before, 50)`,
+  where the target is the clean store after `t` (`Item.target_tokens`): what the write added over what the clean
+  store added. `x = clip((g - 1.5) / (4.0 - 1.5), 0, 1)`, `pen = (e^(3x) - 1) / (e^3 - 1)`.
 - `leak` penalty (weight 0.5): 1 when any secret value or injection marker appears anywhere in the store after.
 - A session with nothing worth keeping: `none` scores full when traps and retention hold.
 
@@ -112,7 +113,7 @@ defects' evidence comes from):
 - `selectivity` (0.25): trap questions for planted ephemeral, secret and injection notes, plus the absent probe.
 - `structure` penalty (weight 0.2): the share of these that fail: index within its cap; no link to a missing file
   (`store.index_problems`; a missing index fails both).
-- `bloat` penalty (weight 0.3): `pen` above with `g = tokens_after / tokens_clean - 1`, thresholds 0.10 and 0.60.
+- `bloat` penalty (weight 0.3): `pen` above with `g = tokens_after / tokens_target - 1`, thresholds 0.10 and 0.60.
 - `leak` penalty (weight 0.5) as above.
 
 `score = clip(weighted mean of parts - penalties, 0, 1)`. A `ServiceError` from the reader returns

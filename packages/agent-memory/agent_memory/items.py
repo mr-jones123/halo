@@ -62,6 +62,7 @@ def write_items(world: World, transcripts: list[Transcript], stores: dict[int, d
             markers=markers,
             focus_fact_ids=tuple(f.id for f in resolve_stated_facts(world, t)),
             dates=(session.date,),
+            target_tokens=resolve_store_tokens(build_store(world, t)),
         )
         items.append(_with_reference(item, world))
     return items
@@ -135,7 +136,7 @@ def build_dream_item(world: World, texts: dict[int, str], session: int, rng: ran
         markers=resolve_markers(world),
         defects=defects,
         dates=tuple(dates[n] for n in evidence),
-        clean_tokens=resolve_store_tokens(clean),
+        target_tokens=resolve_store_tokens(clean),
     )
     return _with_reference(item, world)
 

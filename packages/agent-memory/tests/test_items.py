@@ -61,7 +61,7 @@ def test_dream_items():
             assert item.sessions == tuple(sorted(item.sessions)) and item.sessions[-1] == t
             assert item.transcripts == tuple(transcripts[n] for n in item.sessions)
             assert len(item.dates) == len(item.sessions)
-            assert item.clean_tokens > 0
+            assert item.target_tokens > 0
             assert dict(item.store_before) != build_store(world, t)
             prefixes = [q.id.split("/", 1)[0] for q in item.questions]
             assert prefixes.count("absent") == 1 and prefixes.count("kept") <= 5

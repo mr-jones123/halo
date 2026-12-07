@@ -186,12 +186,18 @@ def apply_ops(store: dict[str, str], ops: tuple[EditOp, ...]) -> dict[str, str]:
     return after
 
 
+def _stem(word: str) -> str:
+    # Questions ask in the plural ("Where are the checkpoints") what notes name in the singular, and the other way.
+    return word[:-1] if len(word) > 3 and word.endswith("s") and not word.endswith("ss") else word
+
+
 def resolve_tokens(text: str) -> list[str]:
-    """The search tokens of ``text``: lowercase alphanumeric runs, plus each run joined by ``-_./`` kept whole."""
+    """The search tokens of ``text``: lowercase alphanumeric runs with a plural ``s`` dropped, plus each run joined by
+    ``-_./`` kept whole."""
     lowered = text.casefold()
     runs = (run.strip(_SEPARATORS) for run in _RUN.findall(lowered))
     compounds = [run for run in runs if len(_WORD.findall(run)) > 1]
-    return _WORD.findall(lowered) + compounds
+    return [_stem(word) for word in _WORD.findall(lowered)] + compounds
 
 
 def resolve_title(text: str) -> str:

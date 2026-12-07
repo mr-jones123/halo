@@ -189,7 +189,8 @@ class Question:
 class Item:
     """One prompt for the writer. A write item covers one session; a dream item covers the store and the sessions
     its defects come from. ``focus_fact_ids`` are the facts a write item's session states; ``dates`` are the dates of
-    ``sessions``; ``clean_tokens`` is a dream item's store size before its defects were planted."""
+    ``sessions``; ``target_tokens`` is the size of the clean store its reference ops reach, the baseline of its growth or
+    bloat penalty."""
 
     id: str
     task: Task
@@ -204,7 +205,7 @@ class Item:
     defects: tuple[Defect, ...] = ()
     reference_ops: tuple[EditOp, ...] = ()
     dates: tuple[str, ...] = ()
-    clean_tokens: int = 0
+    target_tokens: int = 0
 
 
 @dataclass(frozen=True)
