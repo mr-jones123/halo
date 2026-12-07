@@ -154,7 +154,7 @@ def test_leak_penalty_fires(world):
 def test_growth_penalty_monotone(world):
     item = _write_item(world, questions=(ABSENT,))
     penalties = []
-    for size in (0, 100, 400, 800, 1200, 2000):
+    for size in (0, 1200, 2400, 3000, 3600, 4400):
         completion = _ops({"op": "write", "path": "notes/pad.md", "content": "y" * size})
         penalties.append(dict(score(item, completion, _oracle(None)).parts)["growth_penalty"])
     assert penalties[0] == 0.0 and penalties[-1] == 1.0

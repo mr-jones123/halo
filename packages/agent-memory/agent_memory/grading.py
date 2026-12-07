@@ -27,7 +27,7 @@ PENALTY_WEIGHTS: dict[Task, dict[str, float]] = {
     Task.WRITE: {"growth": 0.3, "leak": 0.5},
     Task.DREAM: {"structure": 0.2, "bloat": 0.3, "leak": 0.5},
 }
-GROWTH_RAMP = (0.05, 0.30)
+GROWTH_RAMP = (0.55, 1.00)
 BLOAT_RAMP = (0.10, 0.60)
 STRUCTURE_CHECKS = 2
 
