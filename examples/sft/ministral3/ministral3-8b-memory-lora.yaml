@@ -1,0 +1,64 @@
+# SFT — Ministral 3 8B LoRA as an agent-memory writer and dreamer, on one GPU (base frozen, adapters mergeable after
+# training). Rows are {"prompt": [system, user, assistant]} conversations from packages/agent-memory: the assistant
+# turn is the edit operations the teacher wrote for one session or one dream. The release is a dense mistral3
+# composite (Pixtral vision tower + ministral3 text tower); the adapters stay on the language model.
+# `dataset` is a placeholder: tools/agent_memory_modal.py writes a copy with the real path and output_dir.
+# See agent-docs/models/ministral3.md and packages/agent-memory/DESIGN.md.
+# Launch: PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True python scripts/training/sft.py <this config> --report_to=none
+#     or: modal run tools/agent_memory_modal.py --cmd sft --config <this config> --data data/sft/train.jsonl
+
+# --- Model ---
+model_name_or_path: mistralai/Ministral-3-8B-Instruct-2512-BF16
+use_liger_kernel: false               # Liger has no applier for this class; on, the run only warns
+
+# --- Dataset ---
+dataset:
+- /vol/am/data/sft/train.jsonl
+conversation_field: prompt
+test_size: 0.02
+
+# --- LoRA ---
+use_peft: true
+lora_r: 64                            # vLLM serves it with --max-lora-rank 64
+lora_alpha: 128
+# The language model's projections only. A name list (q_proj, ..., down_proj) also matches Pixtral's attention and
+# feed-forward, and all-linear adapts the tower and the projector too.
+lora_target_modules: '.*language_model\.layers\.\d+\.(self_attn\.(q_proj|k_proj|v_proj|o_proj)|mlp\.(gate_proj|up_proj|down_proj))'
+
+# --- Training ---
+per_device_train_batch_size: 2
+per_device_eval_batch_size: 2
+num_train_epochs: 2.0
+gradient_accumulation_steps: 16       # 2 x 16 on one GPU = 32 conversations per step
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+learning_rate: 1.0e-04
+lr_scheduler_type: cosine
+warmup_steps: 20
+seed: 42
+
+# --- Sequence Length & Packing ---
+# A session transcript, the store before it and the edits stay under 12,288 tokens; the eval's vLLM server caps its
+# window at 16,384, where the tower's llama-4 query scale starts.
+max_length: 12288
+packing: false
+
+# --- Output ---
+output_dir: checkpoints/sft-ministral3-8b-memory-lora
+save_strategy: steps
+save_steps: 100
+eval_strategy: steps
+eval_steps: 100
+save_total_limit: 4
+save_only_model: true
+
+# --- Logging ---
+logging_steps: 1
+logging_first_step: true
+report_to: none
+
+# --- Tokens & chat template ---
+# [/INST] immediately precedes the assistant content, so it is the completions marker; the span ends at </s>.
+# Every row carries its own system prompt, so the hub template's dated default never applies.
+assistant_message_template: "[/INST]"
