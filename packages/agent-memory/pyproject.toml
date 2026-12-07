@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agent-memory"
+version = "0.1.0"
+description = "Generated memory worlds, the writer and dreamer tasks on them, their grader and eval, and an MCP server over a folder of markdown notes."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+dependencies = []
+
+[project.scripts]
+agent-memory-eval = "agent_memory.evaluate:main"
+agent-memory-mcp = "agent_memory.mcp_server:main"
+
+[tool.setuptools]
+packages = ["agent_memory"]
+
+[tool.ruff]
+extend = "../../pyproject.toml"
+
+[tool.ruff.lint.per-file-ignores]
+# CLIs: printed results are their interface.
+"agent_memory/generate.py" = ["T20"]
+"agent_memory/sft.py" = ["T20"]
+"agent_memory/evaluate.py" = ["T20"]
+"tests/**" = ["E402", "T20"]

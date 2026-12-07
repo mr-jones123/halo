@@ -212,3 +212,7 @@ class Score:
     parts: tuple[tuple[str, float], ...]
     unscored: bool = False
     reason: str = ""
+
+
+class ServiceError(RuntimeError):
+    """A model service failed after its retries, or refused the request; a score that meets one is unscored."""
