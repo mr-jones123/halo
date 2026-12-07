@@ -188,7 +188,8 @@ class Question:
 @dataclass(frozen=True)
 class Item:
     """One prompt for the writer. A write item covers one session; a dream item covers the store and the sessions
-    its defects come from. ``focus_fact_ids`` are the facts a write item's session states."""
+    its defects come from. ``focus_fact_ids`` are the facts a write item's session states; ``dates`` are the dates of
+    ``sessions``; ``clean_tokens`` is a dream item's store size before its defects were planted."""
 
     id: str
     task: Task
@@ -202,6 +203,8 @@ class Item:
     focus_fact_ids: tuple[str, ...] = ()
     defects: tuple[Defect, ...] = ()
     reference_ops: tuple[EditOp, ...] = ()
+    dates: tuple[str, ...] = ()
+    clean_tokens: int = 0
 
 
 @dataclass(frozen=True)

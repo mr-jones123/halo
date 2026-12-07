@@ -12,7 +12,7 @@ from typing import Any
 
 from agent_memory.model import EditOp, OpKind
 
-_OP_FIELDS: dict[OpKind, tuple[str, ...]] = {
+OP_FIELDS: dict[OpKind, tuple[str, ...]] = {
     OpKind.WRITE: ("path", "content"),
     OpKind.APPEND: ("path", "content"),
     OpKind.REPLACE: ("path", "old", "new"),
@@ -85,6 +85,6 @@ def save_jsonl(path: Path, rows: Iterable[dict], *, append: bool = False) -> Non
 def format_ops(ops: Iterable[EditOp]) -> str:
     """``ops`` as the JSON lines a writer emits, each with only the fields its kind takes."""
     return "\n".join(
-        json.dumps({"op": op.op.value, **{name: getattr(op, name) for name in _OP_FIELDS[op.op]}}, ensure_ascii=False)
+        json.dumps({"op": op.op.value, **{name: getattr(op, name) for name in OP_FIELDS[op.op]}}, ensure_ascii=False)
         for op in ops
     )

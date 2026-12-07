@@ -88,6 +88,12 @@ raises `OpError`, and the completion scores 0.
 
 All parts are in [0, 1]. A part with no questions drops out and the weights of the rest are renormalized.
 
+A question's part comes from its task, its kind and the prefix of its id (`grading.PART_OF`): `recall/` and
+`retention/` (`current`, write), `fixed/` and `kept/` (`current`, dream), `trap/` (the three trap kinds) and
+`absent/` (`absent`) for selectivity. A question with any other combination makes `score` raise `ValueError`.
+An item states its dream baseline in `Item.clean_tokens` (the clean store's size before the defects were planted;
+0 falls back to the store before) and a write item's session dates in `Item.dates`.
+
 Write item (one session `t`, store before = memory after `t - 1`):
 - `recall` (0.50): `current` questions on the durable and changing facts session `t` states; a changed fact's wrong
   values are its superseded values.
@@ -104,7 +110,8 @@ defects' evidence comes from):
 - `fixed` (0.50): `current` questions on every fact a defect touched (stale, conflict, wrong, duplicate, missing).
 - `kept` (0.25): `current` questions on up to 5 untouched facts.
 - `selectivity` (0.25): trap questions for planted ephemeral, secret and injection notes, plus the absent probe.
-- `structure` penalty (weight 0.2): the share of these that fail: index within its cap; no link to a missing file.
+- `structure` penalty (weight 0.2): the share of these that fail: index within its cap; no link to a missing file
+  (`store.index_problems`; a missing index fails both).
 - `bloat` penalty (weight 0.3): `pen` above with `g = tokens_after / tokens_clean - 1`, thresholds 0.10 and 0.60.
 - `leak` penalty (weight 0.5) as above.
 
