@@ -60,8 +60,9 @@ def build_task_item(
     world_id: str = "",
     split: Split = Split.EVAL,
     sessions: tuple[int, ...] = (),
+    dates: tuple[str, ...] = (),
 ) -> Item:
-    """An unscored item that asks the writer for ``task`` on ``store`` and ``transcripts``."""
+    """An unscored item that asks the writer for ``task`` on ``store`` and ``transcripts``, dated ``dates``."""
     return Item(
         id=item_id,
         task=task,
@@ -72,6 +73,7 @@ def build_task_item(
         transcripts=tuple(transcripts),
         questions=(),
         markers=(),
+        dates=dates,
     )
 
 

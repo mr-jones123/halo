@@ -9,20 +9,21 @@ import sys
 import tempfile
 import uuid
 from collections.abc import Callable
+from datetime import date
 from pathlib import Path
 from typing import Any, TextIO
 
 from agent_memory.chat import ChatClient, add_endpoint_args, build_role_client
 from agent_memory.model import INDEX_PATH, Item, Task
+from agent_memory.prompts import resolve_relevant_notes
 from agent_memory.roles import build_task_item, resolve_writer_step
-from agent_memory.store import reader_context, search
+from agent_memory.store import reader_context
 
 logger = logging.getLogger(__name__)
 
 PROTOCOL_VERSION = "2025-06-18"
 SERVER_VERSION = "0.1.0"
 WRITER_MAX_TOKENS = 4096
-RELEVANT_NOTES = 8
 DREAM_TRANSCRIPTS = 3
 
 TOOLS: list[dict[str, Any]] = [
@@ -151,16 +152,19 @@ class MemoryServer:
     def remember(self, text: str) -> str:
         """Apply the writer's write ops for ``text``, shown the index and the notes that match it best."""
         store = load_store(self.root)
-        relevant = {INDEX_PATH, *(passage.path for passage in search(store, text, RELEVANT_NOTES))}
-        shown = {path: store[path] for path in relevant if path in store}
-        item = build_task_item(Task.WRITE, shown, [text], item_id=f"mcp/remember/{uuid.uuid4().hex}")
+        shown = resolve_relevant_notes(store, text)
+        item = build_task_item(
+            Task.WRITE, shown, [text], item_id=f"mcp/remember/{uuid.uuid4().hex}", dates=(date.today().isoformat(),)
+        )
         return self._apply(store, item)
 
     def dream(self, transcripts_dir: str | None = None) -> str:
         """Apply the writer's dream ops over the whole store and the recent transcripts in ``transcripts_dir``."""
         store = load_store(self.root)
         transcripts = load_recent_transcripts(Path(transcripts_dir)) if transcripts_dir else []
-        item = build_task_item(Task.DREAM, store, transcripts, item_id=f"mcp/dream/{uuid.uuid4().hex}")
+        item = build_task_item(
+            Task.DREAM, store, transcripts, item_id=f"mcp/dream/{uuid.uuid4().hex}", dates=(date.today().isoformat(),)
+        )
         return self._apply(store, item)
 
     def index(self) -> str:

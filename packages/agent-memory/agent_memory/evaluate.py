@@ -103,6 +103,8 @@ def build_world_run(
     writer_tokens: list[int] = []
     ops_failed = service_failed = 0
     since_dream: list[str] = []
+    dates = {session.index: session.date for session in world.sessions}
+    dream_dates: list[str] = []
 
     def run(item: Item) -> None:
         nonlocal store, ops_failed, service_failed
@@ -123,9 +125,11 @@ def build_world_run(
                 item_id=f"{world.id}/e2e/write/{transcript.session}",
                 world_id=world.id,
                 sessions=sessions,
+                dates=(dates[transcript.session],),
             )
         )
         since_dream.append(transcript.text)
+        dream_dates.append(dates[transcript.session])
         if position % DREAM_EVERY == 0:
             run(
                 build_task_item(
@@ -135,9 +139,11 @@ def build_world_run(
                     item_id=f"{world.id}/e2e/dream/{transcript.session}",
                     world_id=world.id,
                     sessions=sessions,
+                    dates=tuple(dream_dates),
                 )
             )
             since_dream = []
+            dream_dates = []
     answers = tuple(_answer(ask, store, q) for q in final_questions(world, random.Random(world.seed)))
     return WorldRun(
         world_id=world.id,
