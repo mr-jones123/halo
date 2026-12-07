@@ -28,7 +28,7 @@ track: "ft-mistral"
 # Best-use tracks this project also enters, one per partner platform you used:
 #   modal, baseten, nebius (Token Factory), openrouter, firecrawl, lovable, white-circle
 # They aren't separate projects. Each is judged on its own.
-partner_tracks: ["modal", "white-circle"]
+partner_tracks: ["modal", "nebius", "openrouter", "white-circle"]
 
 # One line naming what you did, for example "Fused MoE router removes two host syncs per layer".
 title: "Ministral-3-8B post-trained to write and maintain agent memory: one model for writing notes and for dreaming over them"
