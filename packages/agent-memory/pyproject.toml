@@ -26,4 +26,5 @@ extend = "../../pyproject.toml"
 "agent_memory/generate.py" = ["T20"]
 "agent_memory/sft.py" = ["T20"]
 "agent_memory/evaluate.py" = ["T20"]
+"agent_memory/reader_check.py" = ["T20"]
 "tests/**" = ["E402", "T20"]
