@@ -35,7 +35,7 @@ TOOLS: list[dict[str, Any]] = [
             "type": "object",
             "properties": {
                 "query": {"type": "string", "description": "what to look up"},
-                "k": {"type": "integer", "description": "how many passages", "default": 8, "minimum": 1},
+                "k": {"type": "integer", "description": "how many passages", "default": READER_PASSAGES, "minimum": 1},
             },
             "required": ["query"],
         },
