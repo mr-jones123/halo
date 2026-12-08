@@ -95,8 +95,13 @@ vllm_image = (
 reader_image = (
     modal.Image.from_registry("vllm/vllm-openai:qwen4")
     .entrypoint([])
-    .run_commands(link_python, modal_install + " --break-system-packages")
-    .env({"AM_GPU": GPU, "HF_HOME": HF, "VLLM_USE_RUST_FRONTEND": "1"})
+    .run_commands(
+        link_python,
+        modal_install + " --break-system-packages",
+        "command -v git || (apt-get update -q && apt-get install -y -q git)",
+    )
+    .env({**CHECKOUT_ENV, "AM_GPU": GPU, "HF_HOME": HF, "VLLM_USE_RUST_FRONTEND": "1"})
+    .add_local_file(bundle_path, BUNDLE)
 )
 
 app = modal.App("agent-memory")
@@ -331,6 +336,19 @@ def reader_serve_check() -> int:
     return 0
 
 
+@app.function(image=reader_image, gpu=GPU, volumes=volumes, secrets=[keys], memory=98304, timeout=24 * 3600)
+def reader_shell(commit: str, argv: list[str]) -> int:
+    """``shell`` beside a local Qwen4 reader on port 8000, for scoring without a router's upstream rate limits."""
+    start = prepare(commit)
+    try:
+        with Server(READER_SERVE):
+            print("running:", shlex.join(argv), flush=True)
+            return subprocess.run(argv, cwd=REPO).returncode
+    finally:
+        am_volume.commit()
+        report_wall(start)
+
+
 @app.local_entrypoint()
 def main(
     cmd: str,
@@ -363,6 +381,7 @@ def main(
         "serve-check": (serve_check, adapter),
         "sample": (sample, adapter, prompts, out, n, temperature, max_tokens),
         "reader-serve-check": (reader_serve_check,),
+        "reader-shell": (reader_shell, commit, shlex.split(argv)),
     }  # fmt: skip
     if cmd not in calls:
         raise SystemExit(f"unknown --cmd {cmd!r}: one of {', '.join(calls)}")
