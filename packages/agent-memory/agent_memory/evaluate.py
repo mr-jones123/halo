@@ -262,6 +262,12 @@ def format_table(summary: dict) -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m agent_memory.evaluate", description=__doc__)
     parser.add_argument("--seed", type=int, required=True, help="base seed of the eval worlds; 0, 1, 2 are published")
+    parser.add_argument(
+        "--split",
+        choices=[Split.EVAL.value, Split.DEV.value],
+        default=Split.EVAL.value,
+        help="dev scores training-topic worlds held out from training, for choosing a checkpoint",
+    )
     parser.add_argument("--worlds", type=int, default=8)
     parser.add_argument("--transcripts", default="template", help="template, or a folder agent_memory.generate wrote")
     parser.add_argument("--out", type=Path, required=True)
@@ -275,7 +281,8 @@ def main(argv: list[str] | None = None) -> int:
     reader = build_role_client(args, "reader")
     providers: set[str] = set()
     ask = build_reader(reader, on_reply=lambda reply: providers.add(reply.provider))
-    worlds = build_split_worlds(Split.EVAL, args.worlds, args.seed)
+    split = Split(args.split)
+    worlds = build_split_worlds(split, args.worlds, args.seed)
     if args.transcripts == "template":
         transcripts = {world.id: build_template_transcripts(world) for world in worlds}
     else:
@@ -298,7 +305,7 @@ def main(argv: list[str] | None = None) -> int:
     print(format_table(summary))
     report = {
         "seed": args.seed,
-        "split": Split.EVAL.value,
+        "split": split.value,
         "world_ids": [world.id for world in worlds],
         "transcripts": args.transcripts,
         "writer": {"model": writer.model, "url": writer.base_url},
