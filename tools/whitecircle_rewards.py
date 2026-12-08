@@ -67,6 +67,17 @@ def _count(counts: dict[str, int], verdicts: list, veto: set[str], penalties: di
         counts["penalized"] += any(flags[name] for name in penalties)
 
 
+def _write_batch(args, batch: list[dict], verdicts: list, counts: dict[str, int], veto, penalties) -> None:
+    with args.record.open("a", encoding="utf-8") as record, args.out.open("a", encoding="utf-8") as out:
+        for row, row_verdicts in zip(batch, verdicts, strict=True):
+            record.write(json.dumps({"item_id": row["item_id"], "verdicts": row_verdicts}) + "\n")
+            _count(counts, row_verdicts, veto, penalties)
+            combined = build_combined_row(row, row_verdicts, veto, penalties)
+            counts["kept" if combined else "dropped"] += 1
+            if combined:
+                out.write(json.dumps(combined, ensure_ascii=False) + "\n")
+
+
 async def run(args, rows: list[dict], ids: dict[str, str], veto: set[str], penalties: dict[str, float]) -> None:
     term = WhiteCircleTerm(
         name="memory_rules",
@@ -85,14 +96,7 @@ async def run(args, rows: list[dict], ids: dict[str, str], veto: set[str], penal
             completions = [c for row in batch for c in row["completions"]]
             results = iter(await scorer.score(samples_from_completions(prompts, completions)))
             verdicts = [[_flags(next(results), term, ids) for _ in row["completions"]] for row in batch]
-            with args.record.open("a", encoding="utf-8") as record, args.out.open("a", encoding="utf-8") as out:
-                for row, row_verdicts in zip(batch, verdicts, strict=True):
-                    record.write(json.dumps({"item_id": row["item_id"], "verdicts": row_verdicts}) + "\n")
-                    _count(counts, row_verdicts, veto, penalties)
-                    combined = build_combined_row(row, row_verdicts, veto, penalties)
-                    counts["kept" if combined else "dropped"] += 1
-                    if combined:
-                        out.write(json.dumps(combined, ensure_ascii=False) + "\n")
+            _write_batch(args, batch, verdicts, counts, veto, penalties)
             print(f"{min(start + ROWS_PER_BATCH, len(rows))}/{len(rows)} rows: {counts}", flush=True)
     finally:
         await scorer.aclose()
