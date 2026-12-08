@@ -76,7 +76,7 @@ def build_sft_row(item: Item, answer: Answer) -> dict:
 
 def build_grpo_row(item: Item) -> dict:
     """An offline GRPO prompt row: the writer's turns and the whole item the reward is computed from."""
-    return {"prompt": writer_messages(item), "item": build_record(item)}
+    return {"item_id": item.id, "prompt": writer_messages(item), "item": build_record(item)}
 
 
 def _no_reader(question: Question, context: str) -> str:
