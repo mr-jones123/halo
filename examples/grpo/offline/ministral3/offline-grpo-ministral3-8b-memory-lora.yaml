@@ -1,0 +1,71 @@
+# Offline GRPO — Ministral 3 8B memory writer and dreamer, round 1, on one GPU: a new LoRA over the merged SFT model.
+# Rows are {"prompt", "completions", "rewards"} groups: 8 completions per prompt sampled from the SFT checkpoint and scored
+# by packages/agent-memory (the grader and a frozen Qwen4 reader) with White Circle's memory rules folded in
+# (tools/whitecircle_rewards.py). Groups whose rewards tie are dropped before training.
+# model_name_or_path is the SFT adapter merged into the base (scripts/after_training/merge_peft_adapters.py): a run
+# starts from a full checkpoint, and the adapters off give the reference the KL term reads, so no second copy loads.
+# `dataset` and the model path are placeholders on the agent-memory volume; tools/agent_memory_modal.py writes a copy
+# with the real dataset path and output_dir.
+# Ministral 3 scales queries by row position, so every row is scored alone on the chunked path
+# (agent-docs/training-methods/grpo/offline.md, Row positions).
+# Launch: python scripts/training/grpo/offline.py <this config> --report_to=none
+#     or: modal run tools/agent_memory_modal.py --cmd grpo --config <this config> --data data/grpo/r1-train.jsonl
+
+# --- Model ---
+model_name_or_path: /vol/am/checkpoints/sft200-merged
+use_liger_kernel: false               # Liger has no applier for this class; on, the run only warns
+
+# --- Dataset ---
+dataset:
+- /vol/am/data/grpo/r1-train.jsonl
+test_size: 0.02
+
+# --- Offline GRPO ---
+advantage_method: quantile_norm
+loss_type: grpo                       # each completion counts alike, so long dream answers do not outweigh writes
+kl_beta: 0.05                         # k3 KL to the SFT model, scored live with the adapters disabled
+initial_min_log_prob: -0.5            # schedules to -3.0
+
+# --- LoRA ---
+use_peft: true
+lora_r: 64
+lora_alpha: 128
+lora_target_modules: '.*language_model\.layers\.\d+\.(self_attn\.(q_proj|k_proj|v_proj|o_proj)|mlp\.(gate_proj|up_proj|down_proj))'
+
+# --- Training ---
+per_device_train_batch_size: 1
+per_device_eval_batch_size: 1
+num_train_epochs: 1.0
+gradient_accumulation_steps: 32       # 32 completions per optimizer step, about four groups
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+learning_rate: 1.0e-05
+weight_decay: 0.01
+lr_scheduler_type: cosine
+warmup_steps: 10
+seed: 42
+
+# --- Sequence Lengths ---
+# Prompts reach about 7,400 tokens (the store before plus the transcripts); completions were sampled with a 4,096 cap.
+max_prompt_length: 8192
+max_completion_length: 4096
+
+# --- Output ---
+output_dir: checkpoints/offline-grpo-ministral3-8b-memory
+save_strategy: steps
+save_steps: 50
+eval_strategy: steps
+eval_steps: 50
+save_total_limit: 6
+save_only_model: true
+
+# --- Logging ---
+logging_steps: 1
+logging_first_step: true
+report_to: none
+
+# --- Data ---
+dataloader_num_workers: 2
+remove_unused_columns: false
+dataloader_drop_last: true

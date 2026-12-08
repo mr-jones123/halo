@@ -206,8 +206,11 @@ def chat_once(model: str, messages: list[dict], **params: object) -> tuple[str, 
     return reply["choices"][0]["message"]["content"], time.monotonic() - start
 
 
+TRAIN_SCRIPTS = {"sft": "scripts/training/sft.py", "grpo": "scripts/training/grpo/offline.py"}
+
+
 @app.function(image=halo_image, gpu=GPU, volumes=volumes, memory=65536, timeout=24 * 3600)
-def sft(commit: str, config_text: str, data: str, name: str, overrides: list[str]) -> int:
+def train(commit: str, method: str, config_text: str, data: str, name: str, overrides: list[str]) -> int:
     import yaml  # type: ignore[import-untyped]  # noqa: PLC0415 - in the Halo image only
 
     start = prepare(commit)
@@ -217,7 +220,7 @@ def sft(commit: str, config_text: str, data: str, name: str, overrides: list[str
     run_dir = AM / "runs" / name
     run_dir.mkdir(parents=True, exist_ok=True)
     (run_dir / "config.yaml").write_text(yaml.safe_dump(config, sort_keys=False))
-    argv = ["python", "scripts/training/sft.py", str(run_dir / "config.yaml"), "--report_to=none", *overrides]
+    argv = ["python", TRAIN_SCRIPTS[method], str(run_dir / "config.yaml"), "--report_to=none", *overrides]
     print("running:", shlex.join(argv), flush=True)
     try:
         return subprocess.run(argv, cwd=REPO).returncode
@@ -373,8 +376,11 @@ def main(
     ).stdout.strip()
     calls: dict[str, tuple] = {
         # The config is read from the working tree, so a recipe can change without a commit; the code runs at --ref.
-        "sft": (sft, commit, (root / config).read_text() if config else "", data, name or Path(config).stem,
-                shlex.split(overrides)),
+        **{
+            method: (train, commit, method, (root / config).read_text() if config else "", data,
+                     name or Path(config).stem, shlex.split(overrides))
+            for method in TRAIN_SCRIPTS
+        },
         "shell": (shell, commit, shlex.split(argv)),
         "cpu-shell": (cpu_shell, commit, shlex.split(argv)),
         "serve-eval": (serve_eval, commit, adapter, shlex.split(eval_args)),
