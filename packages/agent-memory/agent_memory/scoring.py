@@ -106,6 +106,8 @@ def main(argv: list[str] | None = None) -> int:
             groups["kept" if kept else "dropped"] += 1
             if kept:
                 save_jsonl(args.out, [kept], append=True)
+            if sum(groups.values()) % 50 == 0:
+                print(f"{sum(groups.values())}/{len(samples)} groups: {dict(groups)}; reader {dict(usage)}", flush=True)
     print(f"{len(samples)} groups scored ({len(done)} already done): {dict(groups)}; reader {dict(usage)}")
     return 0
 
