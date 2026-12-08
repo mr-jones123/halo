@@ -65,8 +65,9 @@ standard library (3.12+), so the eval runs on a host, in the Halo image or in th
 
 One JSON object per line, nothing else. `write {path, content}` creates or overwrites; `append {path, content}`;
 `replace {path, old, new}` needs `old` to occur exactly once; `delete {path}`; `move {path, to}`; `none` (nothing to
-keep). Paths are relative, end in `.md`, have no `..`. A line that is not one of these, or an op that cannot apply,
-raises `OpError`, and the completion scores 0.
+keep). Paths are relative, end in `.md`, have no `..`. A field an op does not take is ignored, and a `none` next to
+other ops is skipped: neither changes the store. A line that is not one of these ops, an op missing a field, or an
+op that cannot apply raises `OpError`, and the completion scores 0.
 
 ## Search and the reader
 

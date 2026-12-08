@@ -106,10 +106,10 @@ def _parse_op(line: str, number: int) -> EditOp:
     except ValueError as err:
         raise OpError(f"line {number} has no known op: {data.get('op')!r}.") from err
     fields = OP_FIELDS[kind]
-    extra = set(data) - {"op", *fields}
+    # A field the op does not take changes nothing, so it is dropped; a missing one leaves the op undefined.
     missing = set(fields) - set(data)
-    if extra or missing:
-        raise OpError(f"line {number} ({kind.value}) has unknown {sorted(extra)} or missing {sorted(missing)} fields.")
+    if missing:
+        raise OpError(f"line {number} ({kind.value}) is missing {sorted(missing)}.")
     if not all(isinstance(data[name], str) for name in fields):
         raise OpError(f"line {number} ({kind.value}) has a field that is not a string.")
     return EditOp(kind, **{name: data[name] for name in fields})
@@ -179,10 +179,8 @@ _NEEDS_EXISTING = (OpKind.REPLACE, OpKind.DELETE, OpKind.MOVE)
 
 
 def apply_ops(store: dict[str, str], ops: tuple[EditOp, ...]) -> dict[str, str]:
-    """A new store with ``ops`` applied in order; ``store`` is left as it was. Raises ``OpError`` when an op cannot
-    apply, or when ``none`` is not the only op."""
-    if len(ops) > 1 and any(op.op is OpKind.NONE for op in ops):
-        raise OpError("'none' must be the only op.")
+    """A new store with ``ops`` applied in order, ``none`` ops skipped; ``store`` is left as it was. Raises
+    ``OpError`` when an op cannot apply."""
     after = dict(store)
     for number, op in enumerate(ops, 1):
         if op.op is OpKind.NONE:

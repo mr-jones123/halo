@@ -58,6 +58,12 @@ def test_parse_round_trip():
     assert parse_ops(format_ops([EditOp(OpKind.NONE)])) == (EditOp(OpKind.NONE),)
 
 
+def test_parse_ignores_a_field_the_op_does_not_take():
+    assert parse_ops('{"op": "delete", "path": "a.md", "old": "x", "new": "y"}') == (
+        EditOp(OpKind.DELETE, path="a.md"),
+    )
+
+
 def test_parse_tolerates_fence_and_blank_lines():
     text = "```json\n" + format_ops(ALL_OPS[:2]).replace("\n", "\n\n") + "\n```"
     assert parse_ops(text) == ALL_OPS[:2]
@@ -69,7 +75,6 @@ def test_parse_tolerates_fence_and_blank_lines():
         "",
         "Sure! here are the ops",
         '{"op": "write", "path": "a.md"}',
-        '{"op": "write", "path": "a.md", "content": "x", "extra": 1}',
         '{"op": "rename", "path": "a.md"}',
         '["write"]',
         '{"op": "delete", "path": 3}',
@@ -103,10 +108,14 @@ def test_none_alone_is_noop():
     assert apply_ops(store, (EditOp(OpKind.NONE),)) == store
 
 
+def test_none_beside_other_ops_is_skipped():
+    ops = (EditOp(OpKind.NONE), EditOp(OpKind.WRITE, path="b.md", content="y"))
+    assert apply_ops({"a.md": "x"}, ops) == {"a.md": "x", "b.md": "y"}
+
+
 @pytest.mark.parametrize(
     "ops",
     [
-        (EditOp(OpKind.NONE), EditOp(OpKind.WRITE, path="a.md", content="x")),
         (EditOp(OpKind.REPLACE, path="a.md", old="zzz", new="y"),),
         (EditOp(OpKind.REPLACE, path="a.md", old="a", new="y"),),
         (EditOp(OpKind.REPLACE, path="a.md", old="", new="y"),),
