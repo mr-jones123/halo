@@ -10,9 +10,10 @@ import sys
 import threading
 from collections import Counter
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
-from agent_memory.chat import Reply, add_endpoint_args, build_role_client, map_ordered
+from agent_memory.chat import Reply, add_endpoint_args, build_role_client
 from agent_memory.grading import score
 from agent_memory.model import Item, Question, Score
 from agent_memory.records import build_from_record, load_jsonl, save_jsonl
@@ -95,12 +96,16 @@ def main(argv: list[str] | None = None) -> int:
         return [score(item, text, ask) for text in row["completions"]]
 
     groups: Counter[str] = Counter()
-    for row, scores in zip(samples, map_ordered(score_group, samples, concurrency=args.concurrency), strict=True):
-        save_jsonl(args.record, [build_score_record(row["item_id"], scores)], append=True)
-        kept = build_group_row(row["item_id"], prompts[row["item_id"]]["prompt"], row["completions"], scores)
-        groups["kept" if kept else "dropped"] += 1
-        if kept:
-            save_jsonl(args.out, [kept], append=True)
+    # Each group is recorded as soon as it is scored, so a stopped run loses only the groups in flight.
+    with ThreadPoolExecutor(max_workers=max(1, args.concurrency)) as pool:
+        futures = {pool.submit(score_group, row): row for row in samples}
+        for future in as_completed(futures):
+            row, scores = futures[future], future.result()
+            save_jsonl(args.record, [build_score_record(row["item_id"], scores)], append=True)
+            kept = build_group_row(row["item_id"], prompts[row["item_id"]]["prompt"], row["completions"], scores)
+            groups["kept" if kept else "dropped"] += 1
+            if kept:
+                save_jsonl(args.out, [kept], append=True)
     print(f"{len(samples)} groups scored ({len(done)} already done): {dict(groups)}; reader {dict(usage)}")
     return 0
 

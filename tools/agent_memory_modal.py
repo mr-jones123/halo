@@ -9,6 +9,7 @@ for the eval and for sampling, the reader's server check. Code runs at --ref fro
 import json
 import os
 import shlex
+import shutil
 import subprocess
 import tempfile
 import time
@@ -117,8 +118,9 @@ def on_volume(path: str) -> Path:
 def prepare(commit: str | None) -> float:
     """Print the GPU, make the volume's scratch folders and, given a commit, clone it to /repo. Returns the start time."""
     start = time.monotonic()
-    query = ["nvidia-smi", "--query-gpu=name,memory.total,driver_version", "--format=csv,noheader"]
-    print("gpu:", subprocess.run(query, capture_output=True, text=True, check=True).stdout.strip(), flush=True)
+    if shutil.which("nvidia-smi"):
+        query = ["nvidia-smi", "--query-gpu=name,memory.total,driver_version", "--format=csv,noheader"]
+        print("gpu:", subprocess.run(query, capture_output=True, text=True, check=True).stdout.strip(), flush=True)
     for sub in ("tmp", "checkpoints", "results", "runs"):
         (AM / sub).mkdir(parents=True, exist_ok=True)
     if commit:
@@ -221,6 +223,17 @@ def sft(commit: str, config_text: str, data: str, name: str, overrides: list[str
 
 @app.function(image=halo_image, gpu=GPU, volumes=volumes, secrets=[keys], memory=65536, timeout=24 * 3600)
 def shell(commit: str, argv: list[str]) -> int:
+    start = prepare(commit)
+    try:
+        return subprocess.run(argv, cwd=REPO).returncode
+    finally:
+        am_volume.commit()
+        report_wall(start)
+
+
+@app.function(image=halo_image, volumes=volumes, secrets=[keys], cpu=4, memory=16384, timeout=24 * 3600)
+def cpu_shell(commit: str, argv: list[str]) -> int:
+    """``shell`` without a GPU, for work that only calls services: scoring, White Circle, data preparation."""
     start = prepare(commit)
     try:
         return subprocess.run(argv, cwd=REPO).returncode
@@ -345,6 +358,7 @@ def main(
         "sft": (sft, commit, (root / config).read_text() if config else "", data, name or Path(config).stem,
                 shlex.split(overrides)),
         "shell": (shell, commit, shlex.split(argv)),
+        "cpu-shell": (cpu_shell, commit, shlex.split(argv)),
         "serve-eval": (serve_eval, commit, adapter, shlex.split(eval_args)),
         "serve-check": (serve_check, adapter),
         "sample": (sample, adapter, prompts, out, n, temperature, max_tokens),

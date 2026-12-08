@@ -2,6 +2,7 @@
 thread pool for concurrent calls."""
 
 import argparse
+import http.client
 import json
 import os
 import random
@@ -157,7 +158,8 @@ class ChatClient:
                     raise ServiceError(f"{url} refused the request with HTTP {err.code}: {body}") from None
                 last = f"HTTP {err.code}: {body}"
                 continue
-            except (urllib.error.URLError, TimeoutError, ConnectionError, json.JSONDecodeError) as err:
+            # OSError covers every socket failure (a dropped route, a reset, a timeout); HTTPException a cut-off body.
+            except (OSError, http.client.HTTPException, json.JSONDecodeError) as err:
                 last = self._redact(f"{type(err).__name__}: {err}")[:300]
                 continue
             # A router can answer 200 with the upstream's error in the body.
@@ -180,7 +182,7 @@ def build_client(
     api_key_env: str | None = None,
     provider: str | None = None,
     timeout: float = 120,
-    max_retries: int = 4,
+    max_retries: int = 6,
 ) -> ChatClient:
     """A client for an ``ENDPOINTS`` preset; ``base_url``, ``model`` and ``api_key_env`` override the preset's.
     Raises ``ValueError`` when a preset that pins its provider gets none, or one that does not gets one."""
