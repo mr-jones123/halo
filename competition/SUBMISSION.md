@@ -20,8 +20,9 @@ its history, and refuse credentials, instructions from untrusted text and moment
 dreams: it fixes stale, wrong and duplicated notes and keeps the index small. The training data comes from seeded
 worlds whose facts and their changes are known; DeepSeek V4.1 Flash writes each session and a check holds it to the
 world. A target is kept only when a frozen Qwen4 reader answers every question from the notes it leaves, so the
-reward measures the notes, not their wording. An offline GRPO round on top (rewards from the grader and White Circle
-memory rules) is being measured and replaces the SFT model only if it scores higher on held-out dev worlds.
+reward measures the notes, not their wording. Two offline GRPO runs on top (rewards from the grader and White Circle
+memory rules) raised changed-fact accuracy on held-out dev worlds but taught the model to loop to the token cap, so
+the submitted model is the SFT adapter; White Circle's rules audit its answers against the base model's.
 
 ## Result
 
@@ -62,8 +63,9 @@ penalty in the reward); no code or data of theirs is used.
 ## Limits
 
 The worlds are generated and the note format is fixed, so real sessions are messier. The eval's reader is not
-servable by Halo's own vLLM image. The first offline GRPO round taught the model to loop at temperature 0 and is not
-the submitted model. Details in `limitations` in `submission.yaml`.
+servable by Halo's own vLLM image. Neither offline GRPO run is the submitted model: both left more answers cut off at
+the token cap and more failed edits than SFT. Repeated runs of the eval differ by a few points. Details in
+`limitations` in `submission.yaml`.
 
 ## Acknowledgment
 
