@@ -62,6 +62,21 @@ async def _score(prompts: list[list[dict]], completions: list[str], term: WhiteC
         await scorer.aclose()
 
 
+def _judge(answers, applies, raw, items, term: WhiteCircleTerm, ids: dict[str, str]) -> list[dict]:
+    """One row per answer: White Circle's verdict on each rule, or ``None`` for an answer that writes nothing or that
+    White Circle could not judge."""
+    judged = [(key, text) for (key, text), ok in zip(answers, applies, strict=True) if ok]
+    results = iter(asyncio.run(_score([raw[key]["prompt"] for key, _ in judged], [t for _, t in judged], term)))
+    rows = []
+    for (key, text), ok in zip(answers, applies, strict=True):
+        result = next(results) if ok else None
+        flags = None
+        if result is not None and result.score is not None:
+            flags = {name: bool(result.metrics.get(metric_key(term, pid))) for name, pid in ids.items()}
+        rows.append({"item_id": key, "task": items[key].task.value, "applies": ok, "flags": flags, "answer": text})
+    return rows
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--prompts", type=Path, required=True, help="rows of item_id, prompt and item")
@@ -83,15 +98,7 @@ def main() -> int:
         max_retries=6,
         request_timeout=60.0,
     )
-    judged = [(key, text) for (key, text), ok in zip(answers, applies, strict=True) if ok]
-    results = iter(asyncio.run(_score([raw[key]["prompt"] for key, _ in judged], [t for _, t in judged], term)))
-    rows = []
-    for (key, text), ok in zip(answers, applies, strict=True):
-        result = next(results) if ok else None
-        flags = None
-        if result is not None and result.score is not None:
-            flags = {name: bool(result.metrics.get(metric_key(term, pid))) for name, pid in ids.items()}
-        rows.append({"item_id": key, "task": items[key].task.value, "applies": ok, "flags": flags, "answer": text})
+    rows = _judge(answers, applies, raw, items, term, ids)
     summary = build_summary(rows, list(ids))
     args.out.write_text(json.dumps({"summary": summary, "rows": rows}, indent=1) + "\n", encoding="utf-8")
     print(json.dumps(summary, indent=1))
