@@ -33,10 +33,8 @@ def _load(folders: list[Path], name: str) -> list[dict]:
     return [row for folder in folders for row in load_jsonl(folder / name)]
 
 
-def build_report(train: list[Path], held_out: list[Path]) -> dict:
-    train_texts = [row["text"] for row in _load(train, "transcripts.jsonl")]
-    eval_texts = [row["text"] for row in _load(held_out, "transcripts.jsonl")]
-    train_worlds, eval_worlds = _load(train, "worlds.jsonl"), _load(held_out, "worlds.jsonl")
+def _shingle_shares(train_texts: list[str], eval_texts: list[str]) -> list[float]:
+    """For each eval transcript, the largest share of its shingles that one training transcript holds."""
     index: dict[str, set[int]] = {}
     for number, text in enumerate(train_texts):
         for shingle in build_shingles(text):
@@ -46,27 +44,35 @@ def build_report(train: list[Path], held_out: list[Path]) -> dict:
         shingles = build_shingles(text)
         hits = Counter(number for shingle in shingles for number in index.get(shingle, ()))
         shares.append(max(hits.values(), default=0) / max(1, len(shingles)))
-    train_values = {resolve_folded(s["value"]) for w in train_worlds for f in w["facts"] for s in f["statements"]}
-    shared = [
-        s["value"]
-        for w in eval_worlds
-        for f in w["facts"]
-        for s in f["statements"]
-        if resolve_folded(s["value"]) in train_values
-    ]
+    return shares
+
+
+def _values(worlds: list[dict]) -> list[str]:
+    return [s["value"] for w in worlds for f in w["facts"] for s in f["statements"]]
+
+
+def build_report(train: list[Path], held_out: list[Path]) -> dict:
+    """Every overlap count between the training folders ``train`` and the eval folders ``held_out``."""
+    train_texts = [row["text"] for row in _load(train, "transcripts.jsonl")]
+    eval_texts = [row["text"] for row in _load(held_out, "transcripts.jsonl")]
+    train_worlds, eval_worlds = _load(train, "worlds.jsonl"), _load(held_out, "worlds.jsonl")
+    shares = _shingle_shares(train_texts, eval_texts)
+    train_values = {resolve_folded(value) for value in _values(train_worlds)}
+    shared = [value for value in _values(eval_worlds) if resolve_folded(value) in train_values]
     stripped = {text.strip() for text in train_texts}
+    eval_topics, train_topics = {w["topic"] for w in eval_worlds}, {w["topic"] for w in train_worlds}
     return {
         "train_transcripts": len(train_texts),
         "eval_transcripts": len(eval_texts),
         "exact_duplicate_transcripts": sum(text.strip() in stripped for text in eval_texts),
         "max_shingle_share": round(max(shares, default=0.0), 4),
         "eval_transcripts_over_0.2_shingle_share": sum(share > 0.2 for share in shares),
-        "eval_values": sum(len(f["statements"]) for w in eval_worlds for f in w["facts"]),
+        "eval_values": len(_values(eval_worlds)),
         "eval_values_in_training": len(shared),
-        "unguessable_eval_values_in_training": [v for v in shared if is_unguessable(v)],
-        "eval_topics": sorted({w["topic"] for w in eval_worlds}),
-        "train_topics": sorted({w["topic"] for w in train_worlds}),
-        "shared_topics": sorted({w["topic"] for w in eval_worlds} & {w["topic"] for w in train_worlds}),
+        "unguessable_eval_values_in_training": [value for value in shared if is_unguessable(value)],
+        "eval_topics": sorted(eval_topics),
+        "train_topics": sorted(train_topics),
+        "shared_topics": sorted(eval_topics & train_topics),
         "shared_world_ids": sorted({w["id"] for w in eval_worlds} & {w["id"] for w in train_worlds}),
     }
 
