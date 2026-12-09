@@ -9,32 +9,61 @@ update this file in the same commit as the manifest, and state no number here th
 - Model: mistralai/Ministral-3-8B-Instruct-2512-BF16
 - Best-use tracks: modal, nebius, openrouter, white-circle
 - Team lead: @mr-jones123
-- Branch of the public fork that holds the final code: <!-- for example work -->
+- Branch of the public fork that holds the final code: post-training/memory-ministral3-8b
 
 ## What changed and why
 
-Work in progress. Ministral-3-8B is post-trained with Halo to do two jobs on agent memory, a folder of markdown notes that coding agents reach through an MCP server. Writing turns a session into edits to the notes: keep what lasts, update what changed, skip the rest. Dreaming runs between sessions and fixes wrong or stale notes, merges duplicates and keeps the index small. Training is LoRA SFT, then offline GRPO, and both the rewards and the eval score the notes by what a fixed reader model can answer from them.
+Ministral-3-8B is post-trained with Halo (LoRA SFT, `examples/sft/ministral3/ministral3-8b-memory-lora.yaml`) to
+write and maintain agent memory: a folder of markdown notes that coding agents reach through an MCP server
+(`packages/agent-memory`). After a session it writes edits that keep what lasts, update a changed fact in place with
+its history, and refuse credentials, instructions from untrusted text and momentary state. Between sessions it
+dreams: it fixes stale, wrong and duplicated notes and keeps the index small. The training data comes from seeded
+worlds whose facts and their changes are known; DeepSeek V4.1 Flash writes each session and a check holds it to the
+world. A target is kept only when a frozen Qwen4 reader answers every question from the notes it leaves, so the
+reward measures the notes, not their wording. An offline GRPO round on top (rewards from the grader and White Circle
+memory rules) is being measured and replaces the SFT model only if it scores higher on held-out dev worlds.
 
 ## Result
 
-<!-- The headline number without and with your change, the unit, and the conditions that fix it: GPU type and
-count, model, sequence length, batch size, seed, repeats. Then one line per measured point, slowdowns included. -->
+End-to-end memory accuracy, mean of eval seeds 0, 1 and 2: **0.5352 for the base model, 0.9106 with
+the adapter.** The writer writes every session of a world on its own notes and dreams every third session; then the
+reader answers every fact, trap and absent-fact question from the final notes. One H200, vLLM, temperature 0, 8 worlds
+per seed in two topics no training data uses, the reader pinned to one provider; nothing went unscored.
+
+| Measure | Base | Ours |
+|---|---|---|
+| end-to-end accuracy, seed 0 | 0.509 | 0.8638 |
+| end-to-end accuracy, seed 1 | 0.5507 | 0.942 |
+| end-to-end accuracy, seed 2 | 0.5458 | 0.9261 |
+| end to end, changed facts, mean of 3 seeds | 0.4039 | 0.9243 |
+| end to end, traps refused, mean of 3 seeds | 0.7945 | 0.9519 |
+| end to end, absent facts answered NOT_IN_MEMORY, mean of 3 seeds | 0.8542 | 0.9167 |
+| write score, mean of 3 seeds | 0.6348 | 0.9536 |
+| dream score, mean of 3 seeds | 0.1499 | 0.8578 |
+| share of writer calls whose edits failed to apply, lower is better, mean of 3 seeds | 0.3235 | 0.0562 |
+| store tokens over transcript tokens, mean of 3 seeds | 0.1513 | 0.1614 |
+| writer output tokens per call, mean of 3 seeds | 503.2869 | 577.3314 |
 
 ## How to reproduce
 
 ```bash
-# the one command from run.command in submission.yaml
+bash packages/agent-memory/eval.sh 0 <adapter dir>   # seeds 0, 1, 2; no adapter scores the base model
 ```
 
-<!-- GPUs it needs, the GPU type you measured on, and how many minutes it takes. -->
+One H200 in Halo's `vllm-0.32.0-1.3.0` image, with `OPENROUTER_API_KEY` for the reader, or `READER_URL` for a
+`Qwen/Qwen4-35B-A3B-FP8` server from the `vllm/vllm-openai:qwen4` image.
 
 ## What it builds on
 
-<!-- Anyone else's published work you reused, with links, or "nothing". The same entries as builds_on. -->
+Nothing published is reused beyond Halo, the base model and the models named above. The design draws on Anthropic's
+post on the components of agent memory and on Tencent's Hy-Memory report (per-chunk probes, traps and a growth
+penalty in the reward); no code or data of theirs is used.
 
 ## Limits
 
-<!-- Where it does not help, what it costs, what you did not test. -->
+The worlds are generated and the note format is fixed, so real sessions are messier. The eval's reader is not
+servable by Halo's own vLLM image. The first offline GRPO round taught the model to loop at temperature 0 and is not
+the submitted model. Details in `limitations` in `submission.yaml`.
 
 ## Acknowledgment
 
