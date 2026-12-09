@@ -1,0 +1,35 @@
+✓ Initialized. View run at 
+https://modal.com/apps/mr-jones123/main/ap-AFxoMF4BpBndMvyyyOX1eG
+✓ Created objects.
+├── ✓ Uploaded 
+│   /Users/xy/Programming/Self-Projects/white-label/halo-private/tools/agent_mem
+│   ory_modal.py
+├── ✓ Uploaded 
+│   /var/folders/6b/b1c525kd5hdcpgz72pzm5pm40000gn/T/am-git-ta05z2o7/checkout.bu
+│   ndle
+├── ✓ Created Function train.
+├── ✓ Created Function shell.
+├── ✓ Created Function cpu_shell.
+├── ✓ Created Function vllm_shell.
+├── ✓ Created Function serve_eval.
+├── ✓ Created Function serve_check.
+├── ✓ Created Function sample.
+├── ✓ Created Function reader_serve_check.
+└── ✓ Created Function reader_shell.
+gpu: NVIDIA H200, 143771 MiB, 620.70.06
+70996788 tools: run HEAD as the bundle holds it, not as it is once the images are built
+write  score 0.940  (59 scored, 0 unscored)  growth_penalty 0.024  leak_penalty 0.000  recall 0.967  retention 1.000  selectivity 0.898
+dream  score 0.904  (11 scored, 0 unscored)  bloat_penalty 0.001  fixed 1.000  kept 0.980  leak_penalty 0.000  selectivity 1.000  structure_penalty 0.000
+e2e    accuracy 0.892 (n=279, 0 unscored)  changed 0.912 (n=34)  traps 0.889 (n=27)  absent 0.875 (n=16)
+cost   store/transcript tokens 0.173  writer tokens/call 628.479  ops failed 0.055 of 146 calls  writer service failures 0
+wrote /tmp/agent-memory-eval/eval-seed0.json
+vllm-shell: client wall time 402 s on H200
+
+real    6m33.040s
+user    0m15.780s
+sys     0m1.590s
+wall time in the function: 396 s
+Stopping app - local entrypoint completed.
+Runner terminated.
+✓ App completed. View run at 
+https://modal.com/apps/mr-jones123/main/ap-AFxoMF4BpBndMvyyyOX1eG
