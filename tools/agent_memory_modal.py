@@ -53,16 +53,19 @@ READER_SERVE = [
 ]  # fmt: skip
 
 
-def bundle_checkout() -> str:
-    """Every ref of this checkout's repository as one git bundle in a temporary directory: the live .git changes under
-    a commit or a fetch while Modal uploads it."""
+def bundle_checkout() -> tuple[str, str]:
+    """Every ref of this checkout's repository as one git bundle in a temporary directory, and the HEAD commit the
+    bundle holds: the live .git changes under a commit or a fetch while Modal uploads it."""
+    here = Path(__file__).parent
+    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=here, capture_output=True, text=True, check=True).stdout
     bundle = str(Path(tempfile.mkdtemp(prefix="am-git-")) / "checkout.bundle")
-    subprocess.run(["git", "bundle", "create", "-q", bundle, "--all"], cwd=Path(__file__).parent, check=True)
-    return bundle
+    subprocess.run(["git", "bundle", "create", "-q", bundle, "--all"], cwd=here, check=True)
+    return bundle, head.strip()
 
 
 CHECKOUT_ENV = {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "safe.directory", "GIT_CONFIG_VALUE_0": "*"}
-bundle_path = bundle_checkout() if modal.is_local() else BUNDLE
+# HEAD is read when the bundle is made: a commit made while the images build would be missing from the bundle.
+bundle_path, bundled_head = bundle_checkout() if modal.is_local() else (BUNDLE, "")
 modal_install = f"python3 -m pip install --no-cache-dir 'modal=={modal.__version__}'"
 # Modal reads the image's Python version through `python`; the vLLM images name their interpreter only `python3`.
 link_python = 'command -v python || ln -s "$(command -v python3)" /usr/local/bin/python'
@@ -389,9 +392,13 @@ def main(
     argv: str = "",
 ) -> None:
     root = Path(__file__).resolve().parent.parent
-    commit = subprocess.run(
-        ["git", "rev-parse", f"{ref}^{{commit}}"], cwd=root, capture_output=True, text=True, check=True
-    ).stdout.strip()
+    commit = (
+        bundled_head
+        if ref == "HEAD"
+        else subprocess.run(
+            ["git", "rev-parse", f"{ref}^{{commit}}"], cwd=root, capture_output=True, text=True, check=True
+        ).stdout.strip()
+    )
     calls: dict[str, tuple] = {
         # The config is read from the working tree, so a recipe can change without a commit; the code runs at --ref.
         **{
