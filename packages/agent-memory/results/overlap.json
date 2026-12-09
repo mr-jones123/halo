@@ -1,0 +1,23 @@
+{
+ "train_transcripts": 4780,
+ "eval_transcripts": 188,
+ "exact_duplicate_transcripts": 0,
+ "max_shingle_share": 0.1212,
+ "eval_transcripts_over_0.2_shingle_share": 0,
+ "eval_values": 926,
+ "eval_values_in_training": 229,
+ "unguessable_eval_values_in_training": [],
+ "eval_topics": [
+  "home-lab-network",
+  "research-lab-workflow"
+ ],
+ "train_topics": [
+  "data-pipeline",
+  "ml-training-project",
+  "mobile-app-release",
+  "online-shop-operations",
+  "python-web-backend"
+ ],
+ "shared_topics": [],
+ "shared_world_ids": []
+}
