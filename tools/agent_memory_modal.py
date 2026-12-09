@@ -68,7 +68,8 @@ modal_install = f"python3 -m pip install --no-cache-dir 'modal=={modal.__version
 link_python = 'command -v python || ln -s "$(command -v python3)" /usr/local/bin/python'
 
 halo_image = (
-    modal.Image.from_registry(f"public.ecr.aws/whitecircle/halo:{HALO_TAG}")
+    # Pinned to the release base_commit is on: the moving tag follows the competition branch to 1.3.1.
+    modal.Image.from_registry(f"public.ecr.aws/whitecircle/halo:{HALO_TAG}-1.3.0")
     .entrypoint([])
     .env(
         {
@@ -255,6 +256,17 @@ def cpu_shell(commit: str, argv: list[str]) -> int:
 
 
 @app.function(image=vllm_image, gpu=GPU, volumes=volumes, secrets=[keys], memory=65536, timeout=12 * 3600)
+def vllm_shell(commit: str, argv: list[str]) -> int:
+    """``shell`` in the vLLM image, for a command that starts its own server, such as the published eval script."""
+    start = prepare(commit)
+    try:
+        return subprocess.run(argv, cwd=REPO).returncode
+    finally:
+        am_volume.commit()
+        report_wall(start)
+
+
+@app.function(image=vllm_image, gpu=GPU, volumes=volumes, secrets=[keys], memory=65536, timeout=12 * 3600)
 def serve_eval(commit: str, adapter: str, base: str, eval_args: list[str]) -> int:
     start = prepare(commit)
     if "--out" not in eval_args:
@@ -389,6 +401,7 @@ def main(
         },
         "shell": (shell, commit, shlex.split(argv)),
         "cpu-shell": (cpu_shell, commit, shlex.split(argv)),
+        "vllm-shell": (vllm_shell, commit, shlex.split(argv)),
         "serve-eval": (serve_eval, commit, adapter, base, shlex.split(eval_args)),
         "serve-check": (serve_check, adapter),
         "sample": (sample, adapter, base, prompts, out, n, temperature, max_tokens),
