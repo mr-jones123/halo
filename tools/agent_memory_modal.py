@@ -190,8 +190,12 @@ class Server:
         self.stop()
 
 
-def writer_server(adapter: str) -> Server:
+def writer_server(adapter: str, base: str = "") -> Server:
+    """The writer's vLLM server: the release, or ``base`` (a merged checkpoint on the volume) in its place, with
+    ``adapter`` served beside it as ``ADAPTER_NAME``. An adapter trained over a merged checkpoint needs that base."""
     argv = list(WRITER_SERVE)
+    if base:
+        argv[argv.index(WRITER)] = str(on_volume(base))
     if adapter:
         path = on_volume(adapter)
         if not (path / "adapter_config.json").is_file():
@@ -251,16 +255,17 @@ def cpu_shell(commit: str, argv: list[str]) -> int:
 
 
 @app.function(image=vllm_image, gpu=GPU, volumes=volumes, secrets=[keys], memory=65536, timeout=12 * 3600)
-def serve_eval(commit: str, adapter: str, eval_args: list[str]) -> int:
+def serve_eval(commit: str, adapter: str, base: str, eval_args: list[str]) -> int:
     start = prepare(commit)
     if "--out" not in eval_args:
         label = Path(adapter).name if adapter else "base"
         stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
         eval_args = [*eval_args, "--out", str(AM / "results" / f"eval-{label}-{stamp}.json")]
     argv = ["python", "-m", "agent_memory.evaluate", "--writer-url", f"{SERVER}/v1"]
-    argv += ["--writer-model", ADAPTER_NAME if adapter else WRITER, *eval_args]
+    served_base = str(on_volume(base)) if base else WRITER
+    argv += ["--writer-model", ADAPTER_NAME if adapter else served_base, *eval_args]
     try:
-        with writer_server(adapter):
+        with writer_server(adapter, base):
             print("running:", shlex.join(argv), flush=True)
             return subprocess.run(argv, cwd=f"{REPO}/packages/agent-memory").returncode
     finally:
@@ -284,10 +289,10 @@ def serve_check(adapter: str) -> int:
 
 
 @app.function(image=vllm_image, gpu=GPU, volumes=volumes, memory=65536, timeout=12 * 3600)
-def sample(adapter: str, prompts: str, out: str, n: int, temperature: float, max_tokens: int) -> int:
+def sample(adapter: str, base: str, prompts: str, out: str, n: int, temperature: float, max_tokens: int) -> int:
     start = prepare(None)
     rows = [json.loads(line) for line in on_volume(prompts).read_text().splitlines() if line.strip()]
-    model = ADAPTER_NAME if adapter else WRITER
+    model = ADAPTER_NAME if adapter else (str(on_volume(base)) if base else WRITER)
 
     def complete(row: dict) -> dict:
         payload = {"model": model, "messages": row["prompt"], "n": n, "temperature": temperature}
@@ -308,7 +313,7 @@ def sample(adapter: str, prompts: str, out: str, n: int, temperature: float, max
             "completion_tokens": reply["usage"]["completion_tokens"],
         }
 
-    with writer_server(adapter), ThreadPoolExecutor(max_workers=64) as pool:
+    with writer_server(adapter, base), ThreadPoolExecutor(max_workers=64) as pool:
         results = list(pool.map(complete, rows))
     target = on_volume(out)
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -362,6 +367,7 @@ def main(
     name: str = "",
     overrides: str = "",
     adapter: str = "",
+    base: str = "",
     eval_args: str = "",
     prompts: str = "",
     out: str = "",
@@ -383,9 +389,9 @@ def main(
         },
         "shell": (shell, commit, shlex.split(argv)),
         "cpu-shell": (cpu_shell, commit, shlex.split(argv)),
-        "serve-eval": (serve_eval, commit, adapter, shlex.split(eval_args)),
+        "serve-eval": (serve_eval, commit, adapter, base, shlex.split(eval_args)),
         "serve-check": (serve_check, adapter),
-        "sample": (sample, adapter, prompts, out, n, temperature, max_tokens),
+        "sample": (sample, adapter, base, prompts, out, n, temperature, max_tokens),
         "reader-serve-check": (reader_serve_check,),
         "reader-shell": (reader_shell, commit, shlex.split(argv)),
     }  # fmt: skip
