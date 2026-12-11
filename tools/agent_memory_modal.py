@@ -108,6 +108,22 @@ reader_image = (
     .add_local_file(bundle_path, BUNDLE)
 )
 
+# The full-cuda tag of llama.cpp build 13186, the first build checked to convert ministral3; the tag itself moves.
+LLAMA_IMAGE = "ghcr.io/ggml-org/llama.cpp@sha256:951c6e9a2c8a1dc141700faa81be035e054198c07d57a1954af53ccf0e1728c0"
+LLAMA_CONTEXT = 16384
+LLAMA_SLOTS = 16
+llama_image = (
+    modal.Image.from_registry(LLAMA_IMAGE)
+    .entrypoint([])
+    .run_commands(
+        link_python,
+        modal_install + " --break-system-packages",
+        "command -v git || (apt-get update -q && apt-get install -y -q git)",
+    )
+    .env({**CHECKOUT_ENV, "AM_GPU": GPU, "HF_HOME": HF})
+    .add_local_file(bundle_path, BUNDLE)
+)
+
 app = modal.App("agent-memory")
 am_volume = modal.Volume.from_name("agent-memory", create_if_missing=True, version=2)
 hf_volume = modal.Volume.from_name("halo-hf-cache", create_if_missing=True, version=2)
@@ -153,7 +169,7 @@ def post_json(path: str, payload: dict, timeout: float = 1800) -> dict:
 
 
 class Server:
-    """A vLLM server on port 8000, started on enter and stopped on exit; enter returns once /health answers 200."""
+    """A model server on port 8000, started on enter and stopped on exit; enter returns once /health answers 200."""
 
     def __init__(self, argv: list[str], startup_timeout: float = 3600):
         self.argv = argv
@@ -166,7 +182,7 @@ class Server:
         self.process = subprocess.Popen(self.argv, stdout=self.log.open("w"), stderr=subprocess.STDOUT)
         while time.monotonic() - start < self.startup_timeout:
             if self.process.poll() is not None:
-                self.fail(f"vLLM exited with {self.process.returncode} before it was healthy")
+                self.fail(f"the server exited with {self.process.returncode} before it was healthy")
             try:
                 with urllib.request.urlopen(SERVER + "/health", timeout=5) as response:
                     if response.status == 200:
@@ -175,7 +191,7 @@ class Server:
             except (urllib.error.URLError, ConnectionError, TimeoutError):
                 pass
             time.sleep(5)
-        return self.fail(f"vLLM not healthy after {self.startup_timeout:.0f} s")
+        return self.fail(f"the server is not healthy after {self.startup_timeout:.0f} s")
 
     def fail(self, message: str) -> NoReturn:
         self.stop()
@@ -288,6 +304,70 @@ def serve_eval(commit: str, adapter: str, base: str, eval_args: list[str]) -> in
         report_wall(start)
 
 
+@app.function(image=llama_image, gpu=GPU, volumes=volumes, cpu=8, memory=98304, timeout=4 * 3600)
+def gguf(base: str, out: str, quants: list[str]) -> int:
+    """Convert ``base``, a merged checkpoint on the volume, to a bf16 GGUF in ``out`` and quantize it to each of
+    ``quants`` (llama-quantize type names), with llama.cpp's own converter and quantizer."""
+    start = prepare(None)
+    source, target = on_volume(base), on_volume(out)
+    target.mkdir(parents=True, exist_ok=True)
+    full = target / "model-bf16.gguf"
+    try:
+        convert = ["python3", "/app/convert_hf_to_gguf.py", str(source), "--outtype", "bf16", "--outfile", str(full)]
+        subprocess.run(convert, check=True)
+        for quant in quants:
+            subprocess.run(["/app/llama-quantize", str(full), str(target / f"model-{quant}.gguf"), quant], check=True)
+        for path in sorted(target.glob("*.gguf")):
+            print(f"{path.name}: {path.stat().st_size / 2**30:.2f} GiB", flush=True)
+        return 0
+    finally:
+        am_volume.commit()
+        report_wall(start)
+
+
+def check_template(model: str, tokenizer_dir: Path, prompts: Path, count: int = 8) -> None:
+    """Fail unless llama-server renders and tokenizes ``count`` writer prompts exactly as the HF tokenizer of
+    ``tokenizer_dir`` does: vLLM served the measured runs with that tokenizer's chat template."""
+    from transformers import AutoTokenizer  # noqa: PLC0415 - in the llama.cpp image only, not on the client
+
+    tokenizer = AutoTokenizer.from_pretrained(tokenizer_dir)
+    rows = [json.loads(line) for line in prompts.read_text().splitlines()[:count]]
+    for row in rows:
+        want = tokenizer.apply_chat_template(row["prompt"], tokenize=False, add_generation_prompt=True)
+        got = post_json("/apply-template", {"model": model, "messages": row["prompt"]})["prompt"]
+        if got != want:
+            raise SystemExit(f"llama-server renders {row['item_id']} differently from the HF template")
+        ids = post_json("/tokenize", {"content": got, "add_special": False, "parse_special": True})["tokens"]
+        if ids != tokenizer(want, add_special_tokens=False)["input_ids"]:
+            raise SystemExit(f"llama-server tokenizes {row['item_id']} differently from the HF tokenizer")
+    print(f"template check: {len(rows)} prompts render and tokenize as the HF tokenizer does", flush=True)
+
+
+def llama_serve_argv(path: Path) -> list[str]:
+    """llama-server for one GGUF on port 8000, every layer on the GPU, with the eval's concurrency in slots of the
+    window the vLLM runs used."""
+    return [
+        "/app/llama-server", "-m", str(path), "--host", "127.0.0.1", "--port", "8000", "--jinja", "-ngl", "999",
+        "-c", str(LLAMA_CONTEXT * LLAMA_SLOTS), "-np", str(LLAMA_SLOTS), "-fa", "on",
+    ]  # fmt: skip
+
+
+@app.function(image=llama_image, gpu=GPU, volumes=volumes, secrets=[keys], memory=65536, timeout=12 * 3600)
+def gguf_eval(commit: str, model: str, tokenizer: str, prompts: str, eval_args: list[str]) -> int:
+    """``serve_eval`` with the writer a GGUF file served by llama-server, after ``check_template`` passes."""
+    start = prepare(commit)
+    path = on_volume(model)
+    run = ["python", "-m", "agent_memory.evaluate", "--writer-url", f"{SERVER}/v1", "--writer-model", path.name]
+    try:
+        with Server(llama_serve_argv(path)):
+            check_template(path.name, on_volume(tokenizer), on_volume(prompts))
+            print("running:", shlex.join(run + eval_args), flush=True)
+            return subprocess.run(run + eval_args, cwd=f"{REPO}/packages/agent-memory").returncode
+    finally:
+        am_volume.commit()
+        report_wall(start)
+
+
 @app.function(image=vllm_image, gpu=GPU, volumes=volumes, memory=65536, timeout=3600)
 def serve_check(adapter: str) -> int:
     start = prepare(None)
@@ -390,6 +470,8 @@ def main(
     temperature: float = 1.0,
     max_tokens: int = 2048,
     argv: str = "",
+    quants: str = "Q8_0,Q4_K_M",
+    tokenizer: str = "checkpoints/sft200-merged",
 ) -> None:
     root = Path(__file__).resolve().parent.parent
     commit = (
@@ -411,6 +493,8 @@ def main(
         "vllm-shell": (vllm_shell, commit, shlex.split(argv)),
         "serve-eval": (serve_eval, commit, adapter, base, shlex.split(eval_args)),
         "serve-check": (serve_check, adapter),
+        "gguf": (gguf, base, out, quants.split(",")),
+        "gguf-eval": (gguf_eval, commit, base, tokenizer, prompts, shlex.split(eval_args)),
         "sample": (sample, adapter, base, prompts, out, n, temperature, max_tokens),
         "reader-serve-check": (reader_serve_check,),
         "reader-shell": (reader_shell, commit, shlex.split(argv)),
