@@ -313,7 +313,8 @@ def gguf(base: str, out: str, quants: list[str]) -> int:
     target.mkdir(parents=True, exist_ok=True)
     full = target / "model-bf16.gguf"
     try:
-        convert = ["python3", "/app/convert_hf_to_gguf.py", str(source), "--outtype", "bf16", "--outfile", str(full)]
+        staged = stage_release_tokenizer(source)
+        convert = ["python3", "/app/convert_hf_to_gguf.py", str(staged), "--outtype", "bf16", "--outfile", str(full)]
         subprocess.run(convert, check=True)
         for quant in quants:
             subprocess.run(["/app/llama-quantize", str(full), str(target / f"model-{quant}.gguf"), quant], check=True)
@@ -323,6 +324,24 @@ def gguf(base: str, out: str, quants: list[str]) -> int:
     finally:
         am_volume.commit()
         report_wall(start)
+
+
+def stage_release_tokenizer(source: Path) -> Path:
+    """``source`` linked file by file into a scratch folder, with the release's tokenizer_config.json in place of its
+    own. The trainer saves the config under tokenizer class ``TokenizersBackend``, which the converter's pinned
+    transformers cannot load; the release names the same tokenizer ``LlamaTokenizerFast``. Fails unless
+    tokenizer.json and the chat template match the release's byte for byte, so only the class name changes."""
+    from huggingface_hub import hf_hub_download  # noqa: PLC0415 - in the llama.cpp image only, not on the client
+
+    for name in ("tokenizer.json", "chat_template.jinja"):
+        if (source / name).read_bytes() != Path(hf_hub_download(WRITER, name)).read_bytes():
+            raise SystemExit(f"{source / name} differs from the release's: its tokenizer config cannot stand in")
+    staged = Path(tempfile.mkdtemp(prefix="gguf-src-"))
+    for path in source.iterdir():
+        if path.name != "tokenizer_config.json":
+            (staged / path.name).symlink_to(path)
+    (staged / "tokenizer_config.json").symlink_to(hf_hub_download(WRITER, "tokenizer_config.json"))
+    return staged
 
 
 def check_template(model: str, tokenizer_dir: Path, prompts: Path, count: int = 8) -> None:
