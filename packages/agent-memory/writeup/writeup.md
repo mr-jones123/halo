@@ -139,7 +139,8 @@ never scored and is not shipped.
 
 The demo Space runs the base model with the adapter merged in, at bf16 on an L4. Remember the example sessions of a
 held-out eval world in order, ask questions in Recall, or load notes with planted problems and press Dream. It uses
-`transformers` instead of vLLM, so its outputs can differ slightly from the scored ones.
+`transformers` instead of vLLM, so its outputs can differ slightly from the scored ones. The Space sleeps after an
+hour without visitors, so the first visit after that waits a few minutes while it loads the model.
 
 On your own machine, `satoru` (in `packages/agent-memory`) downloads the Q4_K_M file, serves it with mistral.rs and
 exposes the MCP server. A Claude Code `SessionEnd` hook stores each session as it ends. `packages/agent-memory/DEMO.md`
@@ -187,11 +188,12 @@ points. The local Mac setup was checked for prompt parity and speed, not scored.
 
 - **Modal:** every GPU job, all on H200: the LoRA SFT run (65 minutes), adapter merges, sampling for both GRPO runs
   and the two GRPO training runs (about 3.5 hours each), the local Qwen4 reader that scored GRPO samples, every dev
-  and eval run, GGUF conversion and the llama.cpp and mistral.rs evals. About $90 of Modal credit.
+  and eval run, GGUF conversion and the llama.cpp and mistral.rs evals. About $90 of Modal credit, from Modal's daily billing since Dec 7.
 - **Nebius Token Factory:** DeepSeek V4.1 Flash wrote the transcripts of all 654 worlds and the teacher answers.
   About $10 to $12, estimated from listed prices.
 - **OpenRouter:** Qwen4-35B-A3B on PrimeIntellect, the reader for SFT target selection and every reported eval.
   $3.31.
 - **White Circle:** the memory rules, their 125-case check, GRPO rewards over 13,152 answers per run, and the audit of
   446 eval answers.
-- **Hugging Face:** the model, GGUF and dataset repos, and the demo Space on an L4 GPU paid from credits.
+- **Hugging Face:** the model, GGUF and dataset repos, the demo Space on one L4 GPU that sleeps after an hour
+  without visitors, and this writeup.

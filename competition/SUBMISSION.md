@@ -10,6 +10,10 @@ update this file in the same commit as the manifest, and state no number here th
 - Best-use tracks: modal, nebius, openrouter, white-circle
 - Team lead: @mr-jones123
 - Branch of the public fork that holds the final code: post-training/memory-ministral3-8b
+- Writeup: https://huggingface.co/spaces/go-geta/satoru
+- Demo: https://huggingface.co/spaces/go-geta/satoru-demo
+- Model: https://huggingface.co/the-Xy/satoru-ministral3-8b-lora (GGUF builds in the-Xy/satoru-ministral3-8b-GGUF)
+- Data: https://huggingface.co/datasets/the-Xy/satoru-memory-data
 
 ## What changed and why
 
@@ -23,6 +27,11 @@ world. A target is kept only when a frozen Qwen4 reader answers every question f
 reward measures the notes, not their wording. Two offline GRPO runs on top (rewards from the grader and White Circle
 memory rules) raised changed-fact accuracy on held-out dev worlds but taught the model to loop to the token cap, so
 the submitted model is the SFT adapter; White Circle's rules audit its answers against the base model's.
+
+The adapter also runs on a laptop: merged and quantized with llama.cpp, it is served by mistral.rs behind the MCP
+server, and `satoru` (`packages/agent-memory/agent_memory/satoru.py`) stores each Claude Code session through a
+SessionEnd hook. The demo Space (`packages/agent-memory/space`) runs the bf16 adapter on example sessions from a
+held-out eval world. The quantized scores are in `notes` in `submission.yaml`.
 
 ## Result
 
