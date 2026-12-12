@@ -113,11 +113,11 @@ optimization:
 # 5. Post-training tracks                                                                         (ft-* only)
 # ------------------------------------------------------------------------------------------------------------
 finetune:
-  checkpoint: ""        # HuggingFace repo with your checkpoint or adapter. Private while you work;
+  checkpoint: "https://huggingface.co/the-Xy/satoru-ministral3-8b-lora"        # HuggingFace repo with your checkpoint or adapter. Private while you work;
                         # make it public for your final submission.
   recipe: "examples/sft/ministral3/ministral3-8b-memory-lora.yaml"            # path of the Halo config you trained with
   command: "python scripts/training/sft.py examples/sft/ministral3/ministral3-8b-memory-lora.yaml --report_to=none, with dataset set to the SFT rows; run on one Modal H200 through modal run tools/agent_memory_modal.py --cmd sft --config examples/sft/ministral3/ministral3-8b-memory-lora.yaml --data data/sft/train.jsonl --name sft-memory-v1 at commit 760e3a86, and checkpoint-200 kept"           # the training command you ran. Its seed goes in result.seed.
-  dataset: ""           # where your FULL training dataset is, on HuggingFace
+  dataset: "https://huggingface.co/datasets/the-Xy/satoru-memory-data"           # where your FULL training dataset is, on HuggingFace
   dataset_code: "packages/agent-memory"      # path of the code that generated it
   generated_with: ["nebius: deepseek-ai/DeepSeek-V4.1-Flash-1017"]    # models that generated the data, each as "<service>: <model>"
   eval_command: "bash packages/agent-memory/eval.sh <seed 0|1|2> [<LoRA adapter dir>]"      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
