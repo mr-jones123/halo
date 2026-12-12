@@ -344,12 +344,13 @@ def stage_release_tokenizer(source: Path) -> Path:
     return staged
 
 
-def check_template(model: str, tokenizer_dir: Path, prompts: Path, count: int = 8) -> None:
-    """Fail unless llama-server renders and tokenizes ``count`` writer prompts exactly as the HF tokenizer of
-    ``tokenizer_dir`` does: vLLM served the measured runs with that tokenizer's chat template."""
+def check_template(model: str, prompts: Path, count: int = 8) -> None:
+    """Fail unless llama-server renders and tokenizes ``count`` writer prompts exactly as the release's HF tokenizer
+    does: vLLM served the measured runs with that chat template, and ``stage_release_tokenizer`` holds the trained
+    checkpoint's tokenizer.json and template to the release's byte for byte."""
     from transformers import AutoTokenizer  # noqa: PLC0415 - in the llama.cpp image only, not on the client
 
-    tokenizer = AutoTokenizer.from_pretrained(tokenizer_dir)
+    tokenizer = AutoTokenizer.from_pretrained(WRITER)
     rows = [json.loads(line) for line in prompts.read_text().splitlines()[:count]]
     for row in rows:
         want = tokenizer.apply_chat_template(row["prompt"], tokenize=False, add_generation_prompt=True)
@@ -372,14 +373,14 @@ def llama_serve_argv(path: Path) -> list[str]:
 
 
 @app.function(image=llama_image, gpu=GPU, volumes=volumes, secrets=[keys], memory=65536, timeout=12 * 3600)
-def gguf_eval(commit: str, model: str, tokenizer: str, prompts: str, eval_args: list[str]) -> int:
+def gguf_eval(commit: str, model: str, prompts: str, eval_args: list[str]) -> int:
     """``serve_eval`` with the writer a GGUF file served by llama-server, after ``check_template`` passes."""
     start = prepare(commit)
     path = on_volume(model)
     run = ["python", "-m", "agent_memory.evaluate", "--writer-url", f"{SERVER}/v1", "--writer-model", path.name]
     try:
         with Server(llama_serve_argv(path)):
-            check_template(path.name, on_volume(tokenizer), on_volume(prompts))
+            check_template(path.name, on_volume(prompts))
             print("running:", shlex.join(run + eval_args), flush=True)
             return subprocess.run(run + eval_args, cwd=f"{REPO}/packages/agent-memory").returncode
     finally:
@@ -490,7 +491,6 @@ def main(
     max_tokens: int = 2048,
     argv: str = "",
     quants: str = "Q8_0,Q4_K_M",
-    tokenizer: str = "checkpoints/sft200-merged",
 ) -> None:
     root = Path(__file__).resolve().parent.parent
     commit = (
@@ -513,7 +513,7 @@ def main(
         "serve-eval": (serve_eval, commit, adapter, base, shlex.split(eval_args)),
         "serve-check": (serve_check, adapter),
         "gguf": (gguf, base, out, quants.split(",")),
-        "gguf-eval": (gguf_eval, commit, base, tokenizer, prompts, shlex.split(eval_args)),
+        "gguf-eval": (gguf_eval, commit, base, prompts, shlex.split(eval_args)),
         "sample": (sample, adapter, base, prompts, out, n, temperature, max_tokens),
         "reader-serve-check": (reader_serve_check,),
         "reader-shell": (reader_shell, commit, shlex.split(argv)),
