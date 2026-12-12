@@ -124,15 +124,6 @@ llama_image = (
     .add_local_file(bundle_path, BUNDLE)
 )
 
-# MLX's CUDA build, so the MLX conversion of the writer is scored on the same GPUs and reader as every other run.
-mlx_image = (
-    modal.Image.debian_slim(python_version="3.12")
-    .apt_install("git")
-    .pip_install("mlx[cuda12]==0.32.5", "mlx-lm==0.32.2")
-    .env({**CHECKOUT_ENV, "AM_GPU": GPU, "HF_HOME": HF})
-    .add_local_file(bundle_path, BUNDLE)
-)
-
 app = modal.App("agent-memory")
 am_volume = modal.Volume.from_name("agent-memory", create_if_missing=True, version=2)
 hf_volume = modal.Volume.from_name("halo-hf-cache", create_if_missing=True, version=2)
@@ -403,55 +394,6 @@ def gguf_eval(commit: str, model: str, prompts: str, eval_args: list[str]) -> in
         report_wall(start)
 
 
-@app.function(image=mlx_image, gpu=GPU, volumes=volumes, memory=65536, timeout=2 * 3600)
-def mlx(base: str, out: str, bits: int) -> int:
-    """Quantize ``base``, a merged checkpoint on the volume, to an MLX model of ``bits`` bits in ``out``."""
-    start = prepare(None)
-    try:
-        convert = ["mlx_lm.convert", "--hf-path", str(on_volume(base)), "--mlx-path", str(on_volume(out))]
-        subprocess.run([*convert, "-q", "--q-bits", str(bits)], check=True)
-        print(f"{out}: {sum(p.stat().st_size for p in on_volume(out).rglob('*')) / 2**30:.2f} GiB", flush=True)
-        return 0
-    finally:
-        am_volume.commit()
-        report_wall(start)
-
-
-def check_mlx_tokens(model: Path, prompts: Path, count: int = 8) -> None:
-    """Fail unless mlx_lm.server's chat template gives ``count`` writer prompts the token IDs vLLM fed the model:
-    the release's HF template, tokenized without added specials."""
-    from mlx_lm import load  # noqa: PLC0415 - in the MLX image only, not on the client
-    from transformers import AutoTokenizer  # noqa: PLC0415
-
-    _, served = load(str(model))
-    release = AutoTokenizer.from_pretrained(WRITER)
-    rows = [json.loads(line) for line in prompts.read_text().splitlines()[:count]]
-    for row in rows:
-        got = served.apply_chat_template(row["prompt"], add_generation_prompt=True)
-        text = release.apply_chat_template(row["prompt"], tokenize=False, add_generation_prompt=True)
-        if list(got) != release(text, add_special_tokens=False)["input_ids"]:
-            raise SystemExit(f"mlx_lm feeds {row['item_id']} different tokens from vLLM's")
-    print(f"token check: {len(rows)} prompts tokenize as vLLM's did, token for token", flush=True)
-
-
-@app.function(image=mlx_image, gpu=GPU, volumes=volumes, secrets=[keys], memory=65536, timeout=12 * 3600)
-def mlx_eval(commit: str, model: str, prompts: str, eval_args: list[str]) -> int:
-    """``serve_eval`` with the writer an MLX model served by mlx_lm.server, after ``check_mlx_tokens`` passes."""
-    start = prepare(commit)
-    path = on_volume(model)
-    serve = ["mlx_lm.server", "--model", str(path), "--host", "127.0.0.1", "--port", "8000"]
-    serve += ["--decode-concurrency", "16", "--prompt-concurrency", "16", "--max-tokens", "4096"]
-    run = ["python", "-m", "agent_memory.evaluate", "--writer-url", f"{SERVER}/v1", "--writer-model", "default_model"]
-    try:
-        check_mlx_tokens(path, on_volume(prompts))
-        with Server(serve):
-            print("running:", shlex.join(run + eval_args), flush=True)
-            return subprocess.run(run + eval_args, cwd=f"{REPO}/packages/agent-memory").returncode
-    finally:
-        am_volume.commit()
-        report_wall(start)
-
-
 @app.function(image=vllm_image, gpu=GPU, volumes=volumes, memory=65536, timeout=3600)
 def serve_check(adapter: str) -> int:
     start = prepare(None)
@@ -555,7 +497,6 @@ def main(
     max_tokens: int = 2048,
     argv: str = "",
     quants: str = "Q8_0,Q4_K_M",
-    bits: int = 4,
 ) -> None:
     root = Path(__file__).resolve().parent.parent
     commit = (
@@ -579,8 +520,6 @@ def main(
         "serve-check": (serve_check, adapter),
         "gguf": (gguf, base, out, quants.split(",")),
         "gguf-eval": (gguf_eval, commit, base, prompts, shlex.split(eval_args)),
-        "mlx": (mlx, base, out, bits),
-        "mlx-eval": (mlx_eval, commit, base, prompts, shlex.split(eval_args)),
         "sample": (sample, adapter, base, prompts, out, n, temperature, max_tokens),
         "reader-serve-check": (reader_serve_check,),
         "reader-shell": (reader_shell, commit, shlex.split(argv)),
