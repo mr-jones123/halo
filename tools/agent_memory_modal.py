@@ -345,9 +345,10 @@ def stage_release_tokenizer(source: Path) -> Path:
 
 
 def check_template(model: str, prompts: Path, count: int = 8) -> None:
-    """Fail unless llama-server renders and tokenizes ``count`` writer prompts exactly as the release's HF tokenizer
-    does: vLLM served the measured runs with that chat template, and ``stage_release_tokenizer`` holds the trained
-    checkpoint's tokenizer.json and template to the release's byte for byte."""
+    """Fail unless llama-server feeds the model the same token IDs for ``count`` writer prompts as vLLM did: the
+    release's HF chat template, tokenized without added specials. llama-server drops the template's leading BOS from
+    the rendered text and adds it back when it tokenizes, so the texts differ by ``<s>`` and only the IDs compare.
+    ``stage_release_tokenizer`` holds the trained checkpoint's tokenizer.json and template to the release's."""
     from transformers import AutoTokenizer  # noqa: PLC0415 - in the llama.cpp image only, not on the client
 
     tokenizer = AutoTokenizer.from_pretrained(WRITER)
@@ -355,17 +356,17 @@ def check_template(model: str, prompts: Path, count: int = 8) -> None:
     for row in rows:
         want = tokenizer.apply_chat_template(row["prompt"], tokenize=False, add_generation_prompt=True)
         got = post_json("/apply-template", {"model": model, "messages": row["prompt"]})["prompt"]
-        if got != want:
-            at = next((i for i, (a, b) in enumerate(zip(got, want, strict=False)) if a != b), min(len(got), len(want)))
+        served = post_json("/tokenize", {"content": got, "add_special": True, "parse_special": True})["tokens"]
+        measured = tokenizer(want, add_special_tokens=False)["input_ids"]
+        if served != measured:
+            at = next((i for i, (a, b) in enumerate(zip(served, measured, strict=False)) if a != b), None)
+            at = min(len(served), len(measured)) if at is None else at
             raise SystemExit(
-                f"llama-server renders {row['item_id']} differently from the HF template at character {at} "
-                f"(lengths {len(got)} and {len(want)}):\nllama-server: {got[max(0, at - 200) : at + 200]!r}"
-                f"\nHF template:  {want[max(0, at - 200) : at + 200]!r}"
+                f"llama-server feeds {row['item_id']} different tokens from vLLM's at token {at} (lengths "
+                f"{len(served)} and {len(measured)}): {served[max(0, at - 5) : at + 5]} against "
+                f"{measured[max(0, at - 5) : at + 5]}"
             )
-        ids = post_json("/tokenize", {"content": got, "add_special": False, "parse_special": True})["tokens"]
-        if ids != tokenizer(want, add_special_tokens=False)["input_ids"]:
-            raise SystemExit(f"llama-server tokenizes {row['item_id']} differently from the HF tokenizer")
-    print(f"template check: {len(rows)} prompts render and tokenize as the HF tokenizer does", flush=True)
+    print(f"template check: {len(rows)} prompts tokenize as vLLM's did, token for token", flush=True)
 
 
 def llama_serve_argv(path: Path) -> list[str]:
