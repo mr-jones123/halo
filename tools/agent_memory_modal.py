@@ -356,7 +356,12 @@ def check_template(model: str, prompts: Path, count: int = 8) -> None:
         want = tokenizer.apply_chat_template(row["prompt"], tokenize=False, add_generation_prompt=True)
         got = post_json("/apply-template", {"model": model, "messages": row["prompt"]})["prompt"]
         if got != want:
-            raise SystemExit(f"llama-server renders {row['item_id']} differently from the HF template")
+            at = next((i for i, (a, b) in enumerate(zip(got, want, strict=False)) if a != b), min(len(got), len(want)))
+            raise SystemExit(
+                f"llama-server renders {row['item_id']} differently from the HF template at character {at} "
+                f"(lengths {len(got)} and {len(want)}):\nllama-server: {got[max(0, at - 200) : at + 200]!r}"
+                f"\nHF template:  {want[max(0, at - 200) : at + 200]!r}"
+            )
         ids = post_json("/tokenize", {"content": got, "add_special": False, "parse_special": True})["tokens"]
         if ids != tokenizer(want, add_special_tokens=False)["input_ids"]:
             raise SystemExit(f"llama-server tokenizes {row['item_id']} differently from the HF tokenizer")
