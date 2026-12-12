@@ -448,7 +448,10 @@ def mistralrs_eval(commit: str, model: str, prompts: str, eval_args: list[str]) 
     start = prepare(commit)
     path = on_volume(model)
     serve = ["mistralrs", "serve", "--host", "127.0.0.1", "--port", "8000", "--max-seqs", "16"]
-    serve += ["--max-model-len", "16384", "-m", str(path.parent), "-f", path.name]
+    # Left to plan memory itself, mistral.rs gives the KV cache all but no room for the ~9 GiB prefill workspace a
+    # writer prompt needs, and refuses every request with 503; the cache is sized for the slots instead.
+    serve += ["--max-model-len", str(LLAMA_CONTEXT), "--kv-cache", f"{LLAMA_CONTEXT * LLAMA_SLOTS}tokens"]
+    serve += ["-m", str(path.parent), "-f", path.name]
     serve += ["-t", hf_hub_download(WRITER, "tokenizer.json"), "-c", hf_hub_download(WRITER, "chat_template.jinja")]
     try:
         with Server(serve):
