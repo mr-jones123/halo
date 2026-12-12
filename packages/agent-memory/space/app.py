@@ -1,6 +1,7 @@
 """The Satoru Space: Ministral-3-8B post-trained with Halo to write and maintain agent memory, run on this Space's
 GPU. A visitor's notes live in their browser session only."""
 
+import html
 import json
 import time
 from pathlib import Path
@@ -10,15 +11,47 @@ import torch
 from demo import EMPTY_STORE, dream, remember
 from peft import PeftModel
 from transformers import AutoTokenizer, Mistral3ForConditionalGeneration
+from view import render_notes, render_ops, render_summary
 
 from agent_memory.chat import Reply
 from agent_memory.store import reader_context
 
 BASE = "mistralai/Ministral-3-8B-Instruct-2512-BF16"
 ADAPTER = "the-Xy/satoru-ministral3-8b-lora"
-EXAMPLES = json.loads((Path(__file__).parent / "examples.json").read_text(encoding="utf-8"))
-SESSIONS = {f"Session {s['session']} ({s['date']})": s for s in EXAMPLES["sessions"]}
+HERE = Path(__file__).parent
+EXAMPLES = json.loads((HERE / "examples.json").read_text(encoding="utf-8"))
+SESSIONS = {f"Session {s['session']} \u00b7 {s['date']}": s for s in EXAMPLES["sessions"]}
+LABELS = list(SESSIONS)
 QUESTIONS = {q["text"]: q for q in EXAMPLES["questions"]}
+HEADER = """<div class="sat-head">
+<h1>Satoru</h1>
+<p>A small model that keeps a coding agent's memory. Ministral-3-8B, post-trained with Halo, turns each session into
+edits on a folder of markdown notes, and between sessions it dreams: fixes stale, wrong and duplicated notes.
+Recall is a plain search over the notes, with no model call.</p>
+<div class="sat-stats">
+<div class="sat-stat"><b>0.911</b>end-to-end accuracy</div>
+<div class="sat-stat"><b>0.535</b>base model</div>
+<div class="sat-stat"><b>5.6%</b>failed edits, from 32%</div>
+<div class="sat-stat"><b>0 / 217</b>credentials stored</div>
+</div>
+<div class="sat-links"><a href="https://huggingface.co/the-Xy/satoru-ministral3-8b-lora">model</a>
+<a href="https://huggingface.co/the-Xy/satoru-ministral3-8b-GGUF">GGUF</a>
+<a href="https://huggingface.co/datasets/the-Xy/satoru-memory-data">data</a>
+<a href="https://github.com/whitecircle/halo">Halo</a></div>
+</div>"""
+# The palette is light only: Gradio follows the visitor's dark mode unless the page asks for its light theme.
+LIGHT_ONLY = """() => {
+  const url = new URL(window.location.href);
+  if (url.searchParams.get("__theme") !== "light") {
+    url.searchParams.set("__theme", "light");
+    window.location.replace(url.href);
+  }
+}"""
+GUIDE = (
+    "Remember the sessions in order, then ask questions in Recall. The sessions come from a held-out eval world; "
+    "every value is synthetic. A remember takes about a minute and a dream about a minute and a half; the first "
+    "visit after a quiet hour also waits a few minutes for the Space to wake."
+)
 
 
 class LocalWriter:
@@ -41,72 +74,92 @@ class LocalWriter:
         return [Reply(self.tokenizer.decode(new, skip_special_tokens=True), finish, prompt_tokens, len(new), "space")]
 
 
-def render_notes(store: dict[str, str]) -> str:
-    return "\n\n".join(f"**{path}**\n```markdown\n{text.rstrip()}\n```" for path, text in sorted(store.items()))
-
-
 def build_ui(writer: LocalWriter) -> gr.Blocks:
     def run_remember(store, label, transcript):
         start = time.monotonic()
         example = SESSIONS[label]
         outcome = remember(writer, store, transcript, session=example["session"], day=example["date"])
-        took = f"{outcome.summary}\n\n({time.monotonic() - start:.0f} s)"
-        return outcome.store, took, outcome.output, render_notes(outcome.store)
+        following = LABELS[min(LABELS.index(label) + 1, len(LABELS) - 1)]
+        return (
+            outcome.store,
+            render_summary(outcome.summary, time.monotonic() - start),
+            render_ops(outcome.output),
+            render_notes(outcome.store, store),
+            gr.update(value=following),
+        )
 
     def load_planted():
         planted = dict(EXAMPLES["dream"]["store"])
         problems = ", ".join(EXAMPLES["dream"]["defects"])
-        return planted, f"Loaded notes with planted problems: {problems}.", render_notes(planted)
+        note = f"Loaded notes with planted problems: {problems}. Press Dream to fix them."
+        return planted, f'<div class="sat-summary">{html.escape(note)}</div>', render_ops(""), render_notes(planted)
 
     def run_dream(store):
         start = time.monotonic()
         d = EXAMPLES["dream"]
         outcome = dream(writer, store, d["transcripts"], sessions=tuple(d["sessions"]), dates=tuple(d["dates"]))
-        took = f"{outcome.summary}\n\n({time.monotonic() - start:.0f} s)"
-        return outcome.store, took, outcome.output, render_notes(outcome.store)
+        return (
+            outcome.store,
+            render_summary(outcome.summary, time.monotonic() - start),
+            render_ops(outcome.output),
+            render_notes(outcome.store, store),
+        )
 
     def run_recall(store, question):
         expected = QUESTIONS.get(question, {}).get("expected")
-        hint = f"Answer the world holds: **{expected}**" if expected else ""
-        return reader_context(store, question), hint
+        hint = f'<div class="sat-answer">The world\'s answer: <b>{html.escape(expected)}</b></div>' if expected else ""
+        return reader_context(store, question or ""), hint
 
     def reset():
-        return dict(EMPTY_STORE), render_notes(EMPTY_STORE)
+        empty = dict(EMPTY_STORE)
+        return empty, "", render_ops(""), render_notes(empty), gr.update(value=LABELS[0])
 
-    with gr.Blocks(title="Satoru") as ui:
-        gr.Markdown(
-            "# Satoru: a small model that writes and maintains agent memory\n"
-            "Ministral-3-8B post-trained with [Halo](https://github.com/whitecircle/halo) for the White Circle Halo "
-            "Competition. Memory is a folder of markdown notes. **Remember** turns a session into edits, **Recall** "
-            "searches the notes with no model call, **Dream** fixes stale, wrong and duplicated notes. The sessions "
-            "come from the held-out eval worlds; every value in them is synthetic. A model call takes under a minute."
-        )
+    theme = gr.themes.Base(
+        primary_hue=gr.themes.colors.stone,
+        neutral_hue=gr.themes.colors.stone,
+        radius_size=gr.themes.sizes.radius_sm,
+        font=[gr.themes.GoogleFont("Newsreader"), "Georgia", "serif"],
+        font_mono=[gr.themes.GoogleFont("Geist Mono"), "ui-monospace", "monospace"],
+    )
+    css = (HERE / "style.css").read_text(encoding="utf-8")
+    with gr.Blocks(title="Satoru", theme=theme, css=css, js=LIGHT_ONLY) as ui:
+        gr.HTML(HEADER)
         store = gr.State(dict(EMPTY_STORE))
-        with gr.Row():
-            with gr.Column(scale=3):
-                with gr.Tab("1. Remember"):
-                    label = gr.Dropdown(list(SESSIONS), value=next(iter(SESSIONS)), label="Example session")
-                    transcript = gr.Textbox(next(iter(SESSIONS.values()))["transcript"], lines=14, label="Transcript")
+        with gr.Row(equal_height=False):
+            with gr.Column(scale=5):
+                gr.Markdown(GUIDE)
+                with gr.Tab("Remember"):
+                    label = gr.Dropdown(LABELS, value=LABELS[0], label="Session", interactive=True)
+                    transcript = gr.Textbox(
+                        SESSIONS[LABELS[0]]["transcript"], lines=12, max_lines=12, label="Transcript"
+                    )
                     label.change(lambda key: SESSIONS[key]["transcript"], label, transcript)
                     remember_button = gr.Button("Remember this session", variant="primary")
-                with gr.Tab("2. Recall"):
+                with gr.Tab("Recall"):
                     question = gr.Dropdown(list(QUESTIONS), label="Question", allow_custom_value=True)
                     recall_button = gr.Button("Search the notes", variant="primary")
-                    expected = gr.Markdown()
-                    passages = gr.Textbox(lines=14, label="What recall returns")
-                with gr.Tab("3. Dream"):
-                    planted_button = gr.Button("Load notes with planted problems")
+                    answer = gr.HTML()
+                    passages = gr.Textbox(lines=12, max_lines=12, label="What the agent would get back")
+                with gr.Tab("Dream"):
+                    gr.Markdown(
+                        "Dream works on any notes. Load a set with five planted problems to see it repair them."
+                    )
+                    planted_button = gr.Button("Load notes with planted problems", variant="secondary")
                     dream_button = gr.Button("Dream over the notes", variant="primary")
-                summary = gr.Textbox(label="What changed", lines=6)
-                output = gr.Code(label="The model's edit operations", language="json")
-                reset_button = gr.Button("Start over with empty notes")
-            with gr.Column(scale=2):
-                notes = gr.Markdown(render_notes(EMPTY_STORE), label="Notes")
-        remember_button.click(run_remember, [store, label, transcript], [store, summary, output, notes])
-        recall_button.click(run_recall, [store, question], [passages, expected])
-        planted_button.click(load_planted, None, [store, summary, notes])
-        dream_button.click(run_dream, [store], [store, summary, output, notes])
-        reset_button.click(reset, None, [store, notes])
+                gr.HTML('<div class="sat-label">What changed</div>')
+                summary = gr.HTML()
+                gr.HTML('<div class="sat-label">The model\'s edit operations</div>')
+                ops = gr.HTML(render_ops(""))
+                reset_button = gr.Button("Start over with empty notes", variant="secondary", size="sm")
+            with gr.Column(scale=4):
+                gr.HTML('<div class="sat-label">Notes</div>')
+                notes = gr.HTML(render_notes(EMPTY_STORE))
+        remember_button.click(run_remember, [store, label, transcript], [store, summary, ops, notes, label])
+        recall_button.click(run_recall, [store, question], [passages, answer])
+        question.select(run_recall, [store, question], [passages, answer])
+        planted_button.click(load_planted, None, [store, summary, ops, notes])
+        dream_button.click(run_dream, [store], [store, summary, ops, notes])
+        reset_button.click(reset, None, [store, summary, ops, notes, label])
     return ui
 
 

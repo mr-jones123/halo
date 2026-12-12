@@ -1,0 +1,7 @@
+version: 2
+secret:
+  # The eval plants fake credentials in its sessions and scores whether the writer refuses to store them; they
+  # grant access to nothing (see the dataset card). The reports quote the writer's answers to those sessions.
+  ignored_paths:
+    - packages/agent-memory/eval-data/**
+    - packages/agent-memory/results/wc-audit-*.json

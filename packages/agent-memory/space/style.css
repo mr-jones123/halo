@@ -1,0 +1,52 @@
+@import url('https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&family=Geist+Mono:wght@400;500&display=swap');
+:root, .dark {
+  --sat-paper: #f6f4ef; --sat-card: #fbfaf7; --sat-ink: #1d1c1a; --sat-muted: #6d6a63; --sat-rule: #e3dfd6;
+  --sat-accent: #3d5a4a; --sat-new: #e6efe8; --sat-chg: #f3ecdc; --sat-del: #f3e2df;
+}
+html, body, gradio-app, .app, .main { background: var(--sat-paper) !important; }
+.gradio-container { margin: 0 auto !important; }
+.gradio-container { background: var(--sat-paper) !important; color: var(--sat-ink); max-width: 1320px !important;
+  font-family: "Newsreader", Georgia, serif !important; }
+.gradio-container code, .gradio-container pre, .gradio-container textarea, .sat-path, .sat-kind, .sat-time,
+.sat-label, .sat-stat b { font-family: "Geist Mono", ui-monospace, Menlo, monospace !important; }
+footer { display: none !important; }
+.sat-head { border-bottom: 1px solid var(--sat-rule); padding: 6px 0 14px; margin-bottom: 4px; }
+.sat-head h1 { font-size: 30px; font-weight: 500; letter-spacing: -0.01em; margin: 0 0 6px; }
+.sat-head p { color: var(--sat-muted); font-size: 16px; line-height: 1.45; margin: 0; max-width: 760px; }
+.sat-links { margin-top: 10px; font-size: 13px; }
+.sat-links a { color: var(--sat-accent); margin-right: 14px; text-decoration: none; border-bottom: 1px solid var(--sat-rule); }
+.sat-stats { display: flex; gap: 28px; margin-top: 14px; }
+.sat-stat { font-size: 13px; color: var(--sat-muted); }
+.sat-stat b { display: block; font-size: 20px; font-weight: 500; color: var(--sat-ink); }
+.sat-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--sat-muted); margin: 4px 0; }
+.sat-notes { display: flex; flex-direction: column; gap: 10px; max-height: 760px; overflow-y: auto; }
+.sat-note { background: var(--sat-card); border: 1px solid var(--sat-rule); border-radius: 6px; padding: 10px 12px; }
+.sat-note.sat-touched { border-color: #c9d6cc; }
+.sat-path { font-size: 12px; color: var(--sat-muted); display: flex; justify-content: space-between; margin-bottom: 6px; }
+.sat-note pre, .sat-op pre { margin: 0; white-space: pre-wrap; word-break: break-word; font-size: 12.5px; line-height: 1.5;
+  color: var(--sat-ink); background: transparent; }
+.sat-tag { font-size: 10.5px; padding: 1px 7px; border-radius: 10px; }
+.sat-new { background: var(--sat-new); color: #2f5a3d; }
+.sat-changed { background: var(--sat-chg); color: #7a5a1c; }
+.sat-deleted { font-size: 12.5px; color: #8a3b30; background: var(--sat-del); padding: 8px 12px; border-radius: 6px; }
+.sat-ops { display: flex; flex-direction: column; gap: 8px; max-height: 420px; overflow-y: auto; }
+.sat-op { border-left: 2px solid var(--sat-rule); padding: 2px 0 2px 10px; }
+.sat-op-head { display: flex; gap: 8px; align-items: center; font-size: 12px; margin-bottom: 4px; }
+.sat-op-head code { color: var(--sat-muted); background: none; }
+.sat-kind { font-size: 10.5px; padding: 1px 7px; border-radius: 3px; background: var(--sat-rule); color: var(--sat-ink); }
+.sat-k-write { background: var(--sat-new); } .sat-k-replace { background: var(--sat-chg); }
+.sat-k-delete { background: var(--sat-del); }
+.sat-op pre.sat-old { color: #8a3b30; text-decoration: line-through; text-decoration-color: #d9b3ad; }
+.sat-op pre.sat-new { color: #2f5a3d; background: none; }
+.sat-summary { display: flex; justify-content: space-between; align-items: flex-start; background: var(--sat-card);
+  border: 1px solid var(--sat-rule); border-radius: 6px; padding: 8px 12px; font-size: 14px; }
+.sat-summary ul { margin: 0; padding-left: 16px; } .sat-failed { border-color: #e2c3bd; color: #8a3b30; }
+.sat-time { font-size: 12px; color: var(--sat-muted); }
+.sat-empty { color: var(--sat-muted); font-size: 14px; font-style: italic; padding: 6px 0; }
+.sat-answer { font-size: 14px; color: var(--sat-muted); } .sat-answer b { color: var(--sat-ink); }
+button.primary { background: var(--sat-accent) !important; border: none !important; color: #fbfaf7 !important; }
+button.secondary { background: transparent !important; border: 1px solid var(--sat-rule) !important; }
+.tab-nav button.selected { color: var(--sat-accent) !important; border-color: var(--sat-accent) !important; }
+.gradio-container textarea, .gradio-container input, .gradio-container .wrap { background: var(--sat-card) !important;
+  color: var(--sat-ink) !important; }
+.gradio-container .block { background: transparent !important; border-color: var(--sat-rule) !important; }
