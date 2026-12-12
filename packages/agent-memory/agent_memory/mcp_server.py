@@ -2,13 +2,15 @@
 searches it with no model call; remember and dream ask a writer model for edit ops and apply them all or none."""
 
 import argparse
+import fcntl
 import json
 import logging
 import shutil
 import sys
 import tempfile
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
 from typing import Any, TextIO
@@ -122,6 +124,14 @@ def build_change_summary(before: dict[str, str], after: dict[str, str]) -> str:
     return "\n".join(lines) if lines else "no change"
 
 
+@contextmanager
+def locked(root: Path) -> Iterator[None]:
+    """Hold an exclusive lock on ``root`` for a load, a writer call and a save, so two writers never interleave."""
+    with (root / ".lock").open("w") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        yield
+
+
 def load_recent_transcripts(folder: Path) -> list[str]:
     """The texts of the ``DREAM_TRANSCRIPTS`` most recently modified files in ``folder``, oldest first; raises
     ``ToolError`` when it is not a folder."""
@@ -151,21 +161,21 @@ class MemoryServer:
 
     def remember(self, text: str) -> str:
         """Apply the writer's write ops for ``text``, shown the index and the notes that match it best."""
-        store = load_store(self.root)
-        shown = resolve_relevant_notes(store, text)
-        item = build_task_item(
-            Task.WRITE, shown, [text], item_id=f"mcp/remember/{uuid.uuid4().hex}", dates=(date.today().isoformat(),)
-        )
-        return self._apply(store, item)
+        with locked(self.root):
+            store = load_store(self.root)
+            shown = resolve_relevant_notes(store, text)
+            item_id = f"mcp/remember/{uuid.uuid4().hex}"
+            item = build_task_item(Task.WRITE, shown, [text], item_id=item_id, dates=(date.today().isoformat(),))
+            return self._apply(store, item)
 
     def dream(self, transcripts_dir: str | None = None) -> str:
         """Apply the writer's dream ops over the whole store and the recent transcripts in ``transcripts_dir``."""
-        store = load_store(self.root)
         transcripts = load_recent_transcripts(Path(transcripts_dir)) if transcripts_dir else []
-        item = build_task_item(
-            Task.DREAM, store, transcripts, item_id=f"mcp/dream/{uuid.uuid4().hex}", dates=(date.today().isoformat(),)
-        )
-        return self._apply(store, item)
+        with locked(self.root):
+            store = load_store(self.root)
+            item_id = f"mcp/dream/{uuid.uuid4().hex}"
+            item = build_task_item(Task.DREAM, store, transcripts, item_id=item_id, dates=(date.today().isoformat(),))
+            return self._apply(store, item)
 
     def index(self) -> str:
         """MEMORY.md, or a note that it does not exist yet."""
