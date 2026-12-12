@@ -32,6 +32,7 @@ standard library (3.12+), so the eval runs on a host, in the Halo image or in th
 | `mcp_server` | the MCP server over a notes folder | `python -m agent_memory.mcp_server --root DIR` |
 | `satoru` | the writer on this machine: serve it, the MCP server, remember a Claude Code session | `satoru start`, `satoru mcp`, `satoru remember --from-hook` (see `DEMO.md`) |
 | `claude_sessions` | a Claude Code session file rendered as the writer's transcript lines | used by `satoru remember` |
+| `space/` | the Hugging Face Space demo: remember, recall and dream on example sessions, the model on the Space's GPU | `python space/app.py` with `agent_memory/` beside it |
 
 ## Worlds
 
