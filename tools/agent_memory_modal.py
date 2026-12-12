@@ -124,6 +124,17 @@ llama_image = (
     .add_local_file(bundle_path, BUNDLE)
 )
 
+# mistral.rs 0.9.5's CUDA 13 build for Hopper, pinned to the release tag.
+MISTRALRS_IMAGE = "ghcr.io/ericlbuehler/mistral.rs:cuda130-sm90-0.9.5"
+mistralrs_image = (
+    modal.Image.from_registry(MISTRALRS_IMAGE, add_python="3.12")
+    .entrypoint([])
+    .apt_install("git")
+    .pip_install("huggingface_hub", "transformers==4.57.6")
+    .env({**CHECKOUT_ENV, "AM_GPU": GPU, "HF_HOME": HF})
+    .add_local_file(bundle_path, BUNDLE)
+)
+
 app = modal.App("agent-memory")
 am_volume = modal.Volume.from_name("agent-memory", create_if_missing=True, version=2)
 hf_volume = modal.Volume.from_name("halo-hf-cache", create_if_missing=True, version=2)
@@ -394,6 +405,49 @@ def gguf_eval(commit: str, model: str, prompts: str, eval_args: list[str]) -> in
         report_wall(start)
 
 
+def check_prompt_lengths(model: str, prompts: Path, count: int = 8) -> None:
+    """Fail unless the server counts as many prompt tokens for ``count`` writer prompts as the release's HF template
+    gives, the input vLLM fed the model. mistral.rs has no tokenize endpoint, so the count stands in for the IDs."""
+    from transformers import AutoTokenizer  # noqa: PLC0415 - in the mistral.rs image only, not on the client
+
+    release = AutoTokenizer.from_pretrained(WRITER)
+    rows = [json.loads(line) for line in prompts.read_text().splitlines()[:count]]
+    for row in rows:
+        text = release.apply_chat_template(row["prompt"], tokenize=False, add_generation_prompt=True)
+        want = len(release(text, add_special_tokens=False)["input_ids"])
+        reply = post_json("/v1/chat/completions", {"model": model, "messages": row["prompt"], "max_tokens": 1})
+        if reply["usage"]["prompt_tokens"] != want:
+            raise SystemExit(
+                f"the server counts {reply['usage']['prompt_tokens']} prompt tokens for {row['item_id']}, vLLM {want}"
+            )
+    print(f"length check: {len(rows)} prompts have as many tokens as vLLM's", flush=True)
+
+
+@app.function(image=mistralrs_image, gpu=GPU, volumes=volumes, secrets=[keys], memory=65536, timeout=4 * 3600)
+def mistralrs_eval(commit: str, model: str, prompts: str, eval_args: list[str]) -> int:
+    """``serve_eval`` with the writer a GGUF file served by mistral.rs, with the release's tokenizer.json and chat
+    template, which the trained checkpoint's equal byte for byte, after ``check_prompt_lengths`` passes."""
+    from huggingface_hub import hf_hub_download  # noqa: PLC0415 - in the mistral.rs image only, not on the client
+
+    start = prepare(commit)
+    path = on_volume(model)
+    serve = ["mistralrs", "serve", "--host", "127.0.0.1", "--port", "8000", "--max-seqs", "16"]
+    serve += ["--max-model-len", "16384", "-m", str(path.parent), "-f", path.name]
+    serve += ["-t", hf_hub_download(WRITER, "tokenizer.json"), "-c", hf_hub_download(WRITER, "chat_template.jinja")]
+    try:
+        with Server(serve):
+            with urllib.request.urlopen(SERVER + "/v1/models", timeout=60) as response:
+                name = json.loads(response.read())["data"][0]["id"]
+            print("served model id:", name, flush=True)
+            check_prompt_lengths(name, on_volume(prompts))
+            run = ["python", "-m", "agent_memory.evaluate", "--writer-url", f"{SERVER}/v1", "--writer-model", name]
+            print("running:", shlex.join(run + eval_args), flush=True)
+            return subprocess.run(run + eval_args, cwd=f"{REPO}/packages/agent-memory").returncode
+    finally:
+        am_volume.commit()
+        report_wall(start)
+
+
 @app.function(image=vllm_image, gpu=GPU, volumes=volumes, memory=65536, timeout=3600)
 def serve_check(adapter: str) -> int:
     start = prepare(None)
@@ -520,6 +574,7 @@ def main(
         "serve-check": (serve_check, adapter),
         "gguf": (gguf, base, out, quants.split(",")),
         "gguf-eval": (gguf_eval, commit, base, prompts, shlex.split(eval_args)),
+        "mistralrs-eval": (mistralrs_eval, commit, base, prompts, shlex.split(eval_args)),
         "sample": (sample, adapter, base, prompts, out, n, temperature, max_tokens),
         "reader-serve-check": (reader_serve_check,),
         "reader-shell": (reader_shell, commit, shlex.split(argv)),
