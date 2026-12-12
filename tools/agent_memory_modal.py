@@ -217,8 +217,10 @@ class Server:
             except subprocess.TimeoutExpired:
                 self.process.kill()
 
-    def __exit__(self, *exc: object) -> None:
+    def __exit__(self, exc_type: object, *exc: object) -> None:
         self.stop()
+        if exc_type is not None:
+            print("".join(self.log.read_text(errors="replace").splitlines(keepends=True)[-80:]), flush=True)
 
 
 def writer_server(adapter: str, base: str = "") -> Server:
@@ -405,6 +407,20 @@ def gguf_eval(commit: str, model: str, prompts: str, eval_args: list[str]) -> in
         report_wall(start)
 
 
+def post_when_ready(path: str, payload: dict, wait: float = 600) -> dict:
+    """``post_json``, retried while the server answers 503, as mistral.rs does until its model has loaded."""
+    deadline = time.monotonic() + wait
+    while True:
+        try:
+            return post_json(path, payload)
+        except urllib.error.HTTPError as error:
+            body = error.read()[:500]
+            if error.code != 503 or time.monotonic() > deadline:
+                raise SystemExit(f"{path} answered {error.code}: {body!r}") from error
+            print(f"{path} answered 503, retrying: {body!r}", flush=True)
+            time.sleep(15)
+
+
 def check_prompt_lengths(model: str, prompts: Path, count: int = 8) -> None:
     """Fail unless the server counts as many prompt tokens for ``count`` writer prompts as the release's HF template
     gives, the input vLLM fed the model. mistral.rs has no tokenize endpoint, so the count stands in for the IDs."""
@@ -415,7 +431,7 @@ def check_prompt_lengths(model: str, prompts: Path, count: int = 8) -> None:
     for row in rows:
         text = release.apply_chat_template(row["prompt"], tokenize=False, add_generation_prompt=True)
         want = len(release(text, add_special_tokens=False)["input_ids"])
-        reply = post_json("/v1/chat/completions", {"model": model, "messages": row["prompt"], "max_tokens": 1})
+        reply = post_when_ready("/v1/chat/completions", {"model": model, "messages": row["prompt"], "max_tokens": 1})
         if reply["usage"]["prompt_tokens"] != want:
             raise SystemExit(
                 f"the server counts {reply['usage']['prompt_tokens']} prompt tokens for {row['item_id']}, vLLM {want}"
