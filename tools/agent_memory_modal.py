@@ -130,7 +130,7 @@ mistralrs_image = (
     modal.Image.from_registry(MISTRALRS_IMAGE, add_python="3.12")
     .entrypoint([])
     .apt_install("git")
-    .pip_install("huggingface_hub", "transformers==4.57.6")
+    .pip_install("huggingface_hub", "jinja2", "transformers==4.57.6")
     .env({**CHECKOUT_ENV, "AM_GPU": GPU, "HF_HOME": HF})
     .add_local_file(bundle_path, BUNDLE)
 )
