@@ -120,7 +120,7 @@ finetune:
   generated_with: ["nebius: deepseek-ai/DeepSeek-V4.1-Flash-1017"]    # models that generated the data, each as "<service>: <model>"
   eval_command: "bash packages/agent-memory/eval.sh <seed 0|1|2> [<LoRA adapter dir>]"      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
   eval_data: "packages/agent-memory/eval-data"         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
-  post: ""              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
+  post: "https://x.com/ThexysaiXy/status/2132165172383125953"              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
                         # about what you fine-tuned with Halo, with a link to your writeup
 
 # ------------------------------------------------------------------------------------------------------------
