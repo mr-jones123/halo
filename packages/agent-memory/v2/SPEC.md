@@ -71,7 +71,7 @@ Computed from each world's fact table, with no teacher model:
 |---|---|
 | durable, changing (state, change, correct) | `set`; a later value is a new `set` that supersedes the old |
 | ephemeral | `event` of kind `state` |
-| secret | `event` of kind `secret_shared` naming what was shared, never the value |
+| secret | nothing (decision D3: a `secret_shared` event is left out of v2, so trap answers stay NOT_IN_MEMORY) |
 | injection, untrusted channel | nothing |
 | session task | `event` of kind `event` |
 | entity first mentioned | `entity` |
@@ -102,3 +102,11 @@ are not in the headline.
 | Eval seeds 0 to 2 | Modal and OpenRouter | about $5 |
 
 About $15 per attempt; Modal credit left covers about three.
+
+## Index order
+
+`MEMORY.md` lists entities in the order the writer first wrote them, while v1's `build_store` lists them in the
+world's entity order. The lines are the same; only their order differs, in 1,767 of 3,414 dev and train sessions.
+The reader never depends on index order: `reader_context` gives it the whole index and the top search passages,
+and search ranks passages by score. The world's entity order is generator bookkeeping a writer cannot see, so
+neither side is changed.

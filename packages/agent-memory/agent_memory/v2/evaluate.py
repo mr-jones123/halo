@@ -2,15 +2,21 @@
 dreaming; the rendered store then answers v1's final questions through v1's reader context, so the summary
 compares with v1's."""
 
+import argparse
+import json
 import random
+import sys
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
+from pathlib import Path
 
-from agent_memory.chat import ChatClient
+from agent_memory.chat import ChatClient, add_endpoint_args, build_role_client, map_ordered
+from agent_memory.corpus import build_split_worlds, load_transcripts, resolve_world_transcripts
 from agent_memory.evaluate import Answer, WorldRun, build_accuracy
 from agent_memory.grading import is_correct
-from agent_memory.model import Question, ServiceError, Transcript, World
+from agent_memory.model import Question, ServiceError, Split, Transcript, World
 from agent_memory.questions import final_questions
+from agent_memory.roles import build_reader
 from agent_memory.store import OpError, approx_tokens, reader_context
 from agent_memory.v2.db import MemoryDB
 from agent_memory.v2.ops import parse_ops
@@ -94,3 +100,39 @@ def build_summary(runs: list[WorldRun]) -> dict:
             "writer_service_failures": sum(r.service_failed for r in runs),
         },
     }
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="python -m agent_memory.v2.evaluate", description=__doc__)
+    parser.add_argument("--seed", type=int, required=True)
+    parser.add_argument("--split", choices=[Split.EVAL.value, Split.DEV.value], default=Split.EVAL.value)
+    parser.add_argument("--worlds", type=int, default=8)
+    parser.add_argument("--transcripts", type=Path, required=True, help="a folder agent_memory.generate wrote")
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--writer-max-tokens", type=int, default=4096)
+    parser.add_argument("--concurrency", type=int, default=8)
+    add_endpoint_args(parser, "writer", default_preset="plain", url_preset="plain")
+    add_endpoint_args(parser, "reader", default_preset="openrouter", url_preset="vllm")
+    args = parser.parse_args(argv)
+    writer = build_role_client(args, "writer")
+    ask = build_reader(build_role_client(args, "reader"))
+    worlds = build_split_worlds(Split(args.split), args.worlds, args.seed)
+    loaded = load_transcripts(args.transcripts)
+    transcripts = {world.id: resolve_world_transcripts(world, loaded) for world in worlds}
+    runs = list(
+        map_ordered(
+            lambda w: build_world_run(writer, ask, w, transcripts[w.id], args.writer_max_tokens),
+            worlds,
+            concurrency=args.concurrency,
+        )
+    )
+    summary = build_summary(runs)
+    report = {"seed": args.seed, "split": args.split, "summary": summary, "end_to_end": [asdict(r) for r in runs]}
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(json.dumps(summary["end_to_end"]))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
