@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Scores a writer model on one published eval seed: serves it with vLLM on this GPU, then runs the eval on the seed's
+# Scores a v2 writer model (structured semantic/episodic ops into an SQLite store) on one published eval seed: serves it with vLLM on this GPU, then runs the eval on the seed's
 # 8 worlds and their teacher transcripts in eval-data/. Run it in Halo's vLLM image (public.ecr.aws/whitecircle/halo:
 # vllm-0.32.0-1.3.0) from any directory:
 #   bash packages/agent-memory/eval.sh <seed 0|1|2> [<LoRA adapter dir>]
@@ -34,5 +34,5 @@ else
   reader=(--reader-provider PrimeIntellect)
 fi
 cd "$here"
-python3 -m agent_memory.evaluate --writer-url http://127.0.0.1:8000/v1 --writer-model "$writer" --seed "$seed" \
+python3 -m agent_memory.v2.evaluate --writer-url http://127.0.0.1:8000/v1 --writer-model "$writer" --seed "$seed" \
   --worlds 8 --transcripts "eval-data/seed$seed" "${reader[@]}" --concurrency 16 --out "$out/eval-seed$seed.json"
