@@ -72,3 +72,69 @@ def _op_row(line: str) -> str:
         f'<div class="sat-op"><div class="sat-op-head"><span class="sat-kind sat-k-{html.escape(kind)}">'
         f"{html.escape(kind)}</span><code>{path}</code></div>{body}</div>"
     )
+
+
+_KEY_FIELDS = {
+    "entity": ("id", "type"),
+    "set": ("entity", "attribute"),
+    "retract": ("entity", "attribute"),
+    "event": ("kind", "entity"),
+    "link": ("src", "relation", "dst"),
+}
+
+
+def _v2_op_row(line: str) -> str:
+    try:
+        op = json.loads(line)
+    except json.JSONDecodeError:
+        op = None
+    if not isinstance(op, dict):
+        return f'<div class="sat-op"><span class="sat-kind">?</span><pre>{html.escape(line)}</pre></div>'
+    kind = str(op.get("op", "?"))
+    key = " · ".join(str(op[f]) for f in _KEY_FIELDS.get(kind, ()) if op.get(f))
+    value = op.get("value") or op.get("text") or ", ".join(op.get("aliases") or [])
+    body = f"<pre>{html.escape(str(value))}</pre>" if value else ""
+    return (
+        f'<div class="sat-op"><div class="sat-op-head"><span class="sat-kind sat-k-{html.escape(kind)}">'
+        f"{html.escape(kind)}</span><code>{html.escape(key)}</code></div>{body}</div>"
+    )
+
+
+def render_v2_ops(output: str) -> str:
+    """A v2 writer's output as one row per operation: its kind, its key and its value; a line that is not an
+    operation is shown as it is."""
+    if not output.strip():
+        return '<div class="sat-empty">The model\'s operations appear here.</div>'
+    rows = [_v2_op_row(line) for line in output.strip().strip("`").splitlines() if line.strip()]
+    return f'<div class="sat-ops">{"".join(rows)}</div>'
+
+
+def _history_key(row: dict) -> str:
+    if row["table"] == "semantic":
+        return f"{row['entity_id']} · {row['attribute']}"
+    return str(row.get("event_id") or row.get("entity_id") or "")
+
+
+def _history_value(row: dict) -> str:
+    value = str(row.get("value") or row.get("text") or row.get("name") or "")
+    if row["table"] == "episodic" and row.get("expires_session") is not None:
+        value = f"{value} (expires after session {row['expires_session']})"
+    return value
+
+
+def _history_row(row: dict) -> str:
+    parent = (row.get("parent_hash") or "")[:8] or "—"
+    return (
+        f"<tr><td>{row['session']}</td><td>{html.escape(row['table'])}</td><td>{html.escape(row['op'])}</td>"
+        f"<td>{html.escape(_history_key(row))}</td><td>{html.escape(_history_value(row))}</td>"
+        f"<td><code>{row['hash'][:8]}</code> ← <code>{html.escape(parent)}</code></td></tr>"
+    )
+
+
+def render_history(rows: list[dict]) -> str:
+    """The store's rows as a table, oldest first: session, table, operation, key, value, and each row's hash with
+    its parent's, so the chain is visible."""
+    if not rows:
+        return '<div class="sat-empty">Nothing stored yet. Remember a session first.</div>'
+    head = "<tr><th>session</th><th>table</th><th>op</th><th>key</th><th>value</th><th>hash ← parent</th></tr>"
+    return f'<div class="sat-history"><table>{head}{"".join(_history_row(r) for r in rows)}</table></div>'

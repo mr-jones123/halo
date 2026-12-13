@@ -50,3 +50,11 @@ button.secondary { background: transparent !important; border: 1px solid var(--s
 .gradio-container textarea, .gradio-container input, .gradio-container .wrap { background: var(--sat-card) !important;
   color: var(--sat-ink) !important; }
 .gradio-container .block { background: transparent !important; border-color: var(--sat-rule) !important; }
+.sat-history { max-height: 520px; overflow: auto; }
+.sat-history table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+.sat-history th, .sat-history td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--sat-rule); vertical-align: top; }
+.sat-history th { font-family: "Geist Mono", monospace; font-size: 11px; color: var(--sat-muted); font-weight: 500; }
+.sat-k-set { background: var(--sat-chg); } .sat-k-entity { background: var(--sat-new); } .sat-k-event { background: #e5e9f2; }
+.sat-k-retract { background: var(--sat-del); }
+.gradio-container .sat-history table, .gradio-container .sat-history th, .gradio-container .sat-history td {
+  border: none !important; border-bottom: 1px solid var(--sat-rule) !important; }
