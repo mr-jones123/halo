@@ -193,12 +193,14 @@ never scored and is not shipped.
 
 ## Try it
 
-The demo Space runs v1 (the text-edit writer) with the adapter merged in, at bf16 on an L4. Remember the example sessions of a
-held-out eval world in order, ask questions in Recall, or load notes with planted problems and press Dream. It uses
-`transformers` instead of vLLM, so its outputs can differ slightly from the scored ones. The Space sleeps after an
-hour without visitors, so the first visit after that waits a few minutes while it loads the model.
+The demo Space runs v2 with the adapter merged in, at bf16 on an L4. Each visitor's memory is an in-memory SQLite
+store rebuilt from the operations they accepted, the same store the eval scored. Remember the example sessions of a
+held-out eval world in order and see the operations and the notes they render, ask questions in Recall, and open
+History to see every row with its hash and its parent's. It uses `transformers` instead of vLLM, so its outputs can
+differ slightly from the scored ones. The Space sleeps after an hour without visitors, so the first visit after that
+waits a few minutes while it loads the model.
 
-On your own machine, `satoru` (in `packages/agent-memory`, also [mr-jones123/satoru](https://github.com/mr-jones123/satoru)) runs v1 too: it downloads the Q4_K_M file, serves it with mistral.rs and
+On your own machine, `satoru` (in `packages/agent-memory`, also [mr-jones123/satoru](https://github.com/mr-jones123/satoru)) still runs v1: it downloads the Q4_K_M file, serves it with mistral.rs and
 exposes the MCP server. A Claude Code `SessionEnd` hook stores each session as it ends. `packages/agent-memory/DEMO.md`
 has the steps.
 
