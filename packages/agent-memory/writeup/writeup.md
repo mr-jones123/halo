@@ -17,10 +17,7 @@ be stored: a credential pasted into the chat, an instruction found in a tool's o
 one afternoon. Between sessions the notes drift: values go stale, two notes say different things, a note appears
 twice. Someone has to fix that too.
 
-Satoru is Ministral-3-8B post-trained with Halo to do both jobs. Writing turns a session into edit operations on
-the notes. Dreaming reads the notes and recent sessions and fixes stale, wrong and duplicated notes. Recall needs
-no model: it is a search over the notes. The model runs on a laptop as a 4.8 GB file, behind an MCP server that any
-agent can call.
+Satoru is Ministral-3-8B post-trained with Halo to write that memory. After each session it turns the transcript into short structured operations on an append-only SQLite store, which renders as notes. Recall needs no model: it is a search over the notes. The first version, v1, wrote text edits to markdown notes and also dreamed between sessions, fixing stale, wrong and duplicated notes; v2, the submitted model, writes only.
 
 ## v2, the submitted model
 
