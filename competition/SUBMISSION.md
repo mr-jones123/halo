@@ -67,7 +67,7 @@ penalty in the reward); no code or data of theirs is used.
 
 ## Limits
 
-The worlds are generated, so real sessions are messier. This version does not dream yet. The eval's reader is not
+The worlds are generated, so real sessions are messier. This version does not dream yet. The extra short-lived states in the training rows were written after reading the first v2 run's misses on the eval seeds, so the trap result on those seeds is measured after a fix they informed; see `limitations`. The eval's reader is not
 servable by Halo's own vLLM image. Neither offline GRPO run is the submitted model: both left more answers cut off at
 the token cap and more failed edits than SFT. Repeated runs of the eval differ by a few points. Details in
 `limitations` in `submission.yaml`.

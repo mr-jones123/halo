@@ -75,6 +75,8 @@ Against the first version on the same worlds and reader:
 v2 writes about a third as many tokens, so a memory update on a laptop takes about a third as long. The first v2
 run, without the extra short-lived states, scored 0.940 but stored 9 of 35 of them.
 
+The 36 extra short-lived kinds were written after reading the first v2 run's misses on the eval seeds (speedtest results, word counts, compile times). None copies an eval phrase, but two are close to the eval's "position in the print queue": "position in the app review queue today" and "position of our build in the CI queue". So the v2 trap result on the eval seeds (3 of 35 short-lived states stored, against 9 before the fix) is measured after a fix the eval seeds informed. On dev, which the fix did not look at, traps moved from 0.911 to 0.933 and end to end from 0.968 to 0.981. The run before the fix scored 0.940 end to end on the eval seeds, so the headline does not depend on it.
+
 ## Method
 
 ### Data with known answers
