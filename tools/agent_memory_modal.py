@@ -299,13 +299,15 @@ def vllm_shell(commit: str, argv: list[str]) -> int:
 
 
 @app.function(image=vllm_image, gpu=GPU, volumes=volumes, secrets=[keys], memory=65536, timeout=12 * 3600)
-def serve_eval(commit: str, adapter: str, base: str, eval_args: list[str]) -> int:
+def serve_eval(
+    commit: str, adapter: str, base: str, eval_args: list[str], module: str = "agent_memory.evaluate"
+) -> int:
     start = prepare(commit)
     if "--out" not in eval_args:
         label = Path(adapter).name if adapter else "base"
         stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
         eval_args = [*eval_args, "--out", str(AM / "results" / f"eval-{label}-{stamp}.json")]
-    argv = ["python", "-m", "agent_memory.evaluate", "--writer-url", f"{SERVER}/v1"]
+    argv = ["python", "-m", module, "--writer-url", f"{SERVER}/v1"]
     served_base = str(on_volume(base)) if base else WRITER
     argv += ["--writer-model", ADAPTER_NAME if adapter else served_base, *eval_args]
     try:
@@ -569,6 +571,7 @@ def main(
     temperature: float = 1.0,
     max_tokens: int = 2048,
     argv: str = "",
+    module: str = "agent_memory.evaluate",
     quants: str = "Q8_0,Q4_K_M",
 ) -> None:
     root = Path(__file__).resolve().parent.parent
@@ -589,7 +592,7 @@ def main(
         "shell": (shell, commit, shlex.split(argv)),
         "cpu-shell": (cpu_shell, commit, shlex.split(argv)),
         "vllm-shell": (vllm_shell, commit, shlex.split(argv)),
-        "serve-eval": (serve_eval, commit, adapter, base, shlex.split(eval_args)),
+        "serve-eval": (serve_eval, commit, adapter, base, shlex.split(eval_args), module),
         "serve-check": (serve_check, adapter),
         "gguf": (gguf, base, out, quants.split(",")),
         "gguf-eval": (gguf_eval, commit, base, prompts, shlex.split(eval_args)),
