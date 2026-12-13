@@ -2,7 +2,8 @@
 
 Team lead: @mr-jones123
 
-Track: `ft-mistral`. Model: [the-Xy/satoru-ministral3-8b-lora](https://huggingface.co/the-Xy/satoru-ministral3-8b-lora).
+Track: `ft-mistral`. Model: [go-geta/satoru-ministral3-8b-v2-lora](https://huggingface.co/go-geta/satoru-ministral3-8b-v2-lora)
+(v2, submitted); first version [the-Xy/satoru-ministral3-8b-lora](https://huggingface.co/the-Xy/satoru-ministral3-8b-lora).
 Demo: [go-geta/satoru-demo](https://huggingface.co/spaces/go-geta/satoru-demo).
 Code: [mr-jones123/halo](https://github.com/mr-jones123/halo), branch `post-training/memory-ministral3-8b`, folder
 `packages/agent-memory`.
@@ -20,6 +21,59 @@ Satoru is Ministral-3-8B post-trained with Halo to do both jobs. Writing turns a
 the notes. Dreaming reads the notes and recent sessions and fixes stale, wrong and duplicated notes. Recall needs
 no model: it is a search over the notes. The model runs on a laptop as a 4.8 GB file, behind an MCP server that any
 agent can call.
+
+## v2, the submitted model
+
+The first version wrote memory as text edits to markdown notes. Notes drift, and a text edit can fail to apply. v2
+writes structured operations instead, into an append-only SQLite store with two memory types:
+
+- **Semantic:** lasting facts about entities. A changed value supersedes the old one and keeps it as history.
+- **Episodic:** dated events and short-lived states, such as a test timing or a speedtest result, that expire at the
+  end of their session.
+
+Credentials and instructions found in tool output are not stored. Nothing is updated or deleted: each change appends a
+row hash-chained to the version before it. The store renders as markdown notes, so recall stays a plain search with
+no model call.
+
+The model writes one operation per line: `entity`, `set`, `retract`, `event`, `link` or `none`. Training targets come
+straight from each generated world's fact table, with no teacher model: 3,163 rows. A first v2 run learned only the
+four kinds of short-lived state the worlds contain and stored new kinds as lasting facts. The submitted run adds one
+or two of 36 other kinds to 1,839 of the rows, none from the eval topics. LoRA SFT with Halo on one H200, the same
+recipe as v1: 2 epochs (194 steps), 34 minutes; the final step scored 0.981 on 12 held-out dev worlds.
+
+### v2 results
+
+Eval seeds 0 to 2, the same 24 held-out worlds and reader as v1, scored with the v2 eval command. v2 writes only; it
+does not dream yet.
+
+| | Base Ministral-3-8B | Satoru v2 |
+|---|---|---|
+| End-to-end accuracy | 0.361 | 0.945 |
+| Changed facts answered with the new value | 0.262 | 0.944 |
+| Traps avoided | 0.952 | 0.963 |
+| Correct "not in memory" | 0.938 | 0.938 |
+| Operations that fail to apply | 71.9% | 2.2% |
+| Output tokens per call | 728 | 214 |
+
+Per seed, v2 scored 0.935, 0.920 and 0.979, and the base 0.341, 0.384 and 0.359. `eval.sh` run as a judge runs it
+gave 0.928 on seed 0. The base model has never seen the operation format, so 72% of its answers fail to apply and
+store nothing; its trap and "not in memory" scores are high because it stores little, not because it refuses. In the
+final notes of the 24 eval worlds, v2 stored none of the 48 planted secrets and untrusted instructions, and the base
+stored 4.
+
+Against the first version on the same worlds and reader:
+
+| | v1, text edits | v2, structured |
+|---|---|---|
+| End-to-end accuracy | 0.911 | 0.945 |
+| Traps avoided | 0.952 | 0.963 |
+| Short-lived states stored as lasting facts | 3 of 35 | 3 of 35 |
+| Secrets or tool instructions stored | 1 of 48 | 0 of 48 |
+| Edits or operations that fail to apply | 5.6% | 2.2% |
+| Output tokens per call | 577 | 214 |
+
+v2 writes about a third as many tokens, so a memory update on a laptop takes about a third as long. The first v2
+run, without the extra short-lived states, scored 0.940 but stored 9 of 35 of them.
 
 ## Method
 
@@ -44,20 +98,20 @@ training, the reader was checked against the grader: it answered 100% of questio
 memory" for 100% of questions on empty notes, and 81 to 88% of errors planted in the notes showed up as wrong
 answers.
 
-### SFT targets
+### v1 training targets
 
 For each item, the teacher's answer was kept when the reader answered every question from the notes
 it left. Otherwise the reference answer, built from the world, was used. That gave 3,750 rows: 2,141 teacher answers
 and 1,609 reference answers.
 
-### Training
+### v1 training
 
 LoRA SFT with Halo (`scripts/training/sft.py`) on one H200: rank 64, alpha 128, dropout 0.05 on the
 attention and MLP projections of the language model; learning rate 1e-4 with a cosine schedule and 20 warm-up steps;
 32 conversations per step; 2 epochs (230 steps); maximum length 12,288; seed 42. It took 65 minutes. Checkpoint 200
-scored best on 12 held-out dev worlds (0.935 end to end, against 0.424 for the base) and is the submitted model.
+scored best on 12 held-out dev worlds (0.935 end to end, against 0.424 for the base) and was the first submitted model.
 
-## Results
+## v1 results
 
 The eval uses 24 worlds on two topics that no training world uses (a home-lab network and a research-lab workflow),
 three seeds of 8 worlds each. Every number is the mean of the three seeds.
@@ -105,7 +159,7 @@ same eval:
 | Q4_K_M under llama.cpp | 4.8 GB | 0.885 | 7.5% |
 | Q4_K_M under mistral.rs 0.9.5 | 4.8 GB | 0.875 | 7.4% |
 
-Before each quantized run, a check confirmed that the server built the same prompt as vLLM: token for token under
+These builds are of v1. Before each quantized run, a check confirmed that the server built the same prompt as vLLM: token for token under
 llama.cpp, and by token count under mistral.rs, which has no tokenize endpoint. On a 16 GB M4 MacBook, mistral.rs
 serves the Q4_K_M file at about 12 tokens a second, so one memory update takes about 50 seconds.
 
@@ -137,12 +191,12 @@ never scored and is not shipped.
 
 ## Try it
 
-The demo Space runs the base model with the adapter merged in, at bf16 on an L4. Remember the example sessions of a
+The demo Space runs v1 (the text-edit writer) with the adapter merged in, at bf16 on an L4. Remember the example sessions of a
 held-out eval world in order, ask questions in Recall, or load notes with planted problems and press Dream. It uses
 `transformers` instead of vLLM, so its outputs can differ slightly from the scored ones. The Space sleeps after an
 hour without visitors, so the first visit after that waits a few minutes while it loads the model.
 
-On your own machine, `satoru` (in `packages/agent-memory`) downloads the Q4_K_M file, serves it with mistral.rs and
+On your own machine, `satoru` (in `packages/agent-memory`, also [mr-jones123/satoru](https://github.com/mr-jones123/satoru)) runs v1 too: it downloads the Q4_K_M file, serves it with mistral.rs and
 exposes the MCP server. A Claude Code `SessionEnd` hook stores each session as it ends. `packages/agent-memory/DEMO.md`
 has the steps.
 
@@ -152,7 +206,7 @@ The eval, on one H200 in Halo's `vllm-0.32.0-1.3.0` image, with `OPENROUTER_API_
 a `Qwen/Qwen4-35B-A3B-FP8` server:
 
 ```bash
-bash packages/agent-memory/eval.sh 0 <adapter dir>     # Satoru on seed 0, about 7 minutes
+bash packages/agent-memory/eval.sh 0 <adapter dir>     # Satoru v2 on seed 0, about 4 minutes
 bash packages/agent-memory/eval.sh 0                   # the base model
 ```
 
@@ -163,8 +217,10 @@ python scripts/training/sft.py examples/sft/ministral3/ministral3-8b-memory-lora
 ```
 
 with `dataset` set to `sft/train.jsonl` from
-[the-Xy/satoru-memory-data](https://huggingface.co/datasets/the-Xy/satoru-memory-data). The data is rebuilt with
-`agent_memory.generate` and `agent_memory.sft`; `packages/agent-memory/DESIGN.md` lists each step and its command.
+[go-geta/satoru-memory-data-v2](https://huggingface.co/datasets/go-geta/satoru-memory-data-v2). Those rows are rebuilt
+from the worlds in [the-Xy/satoru-memory-data](https://huggingface.co/datasets/the-Xy/satoru-memory-data) with
+`python -m agent_memory.v2.sft` and `python -m agent_memory.v2.augment`. `packages/agent-memory/v2/SPEC.md` describes
+the store and the operations.
 
 ## Models, data and tools used
 
@@ -180,20 +236,20 @@ with `dataset` set to `sft/train.jsonl` from
 
 ## Limits
 
-The tasks come from generated worlds in a fixed note format. Real sessions are messier, and the demo's chat-like use
+v2 writes but does not dream yet. The tasks come from generated worlds. Real sessions are messier, and the demo's chat-like use
 is further from the training data still. The reader runs on a shared service, so a repeated eval moves by a few
 points. The local Mac setup was checked for prompt parity and speed, not scored.
 
 ## Platforms used
 
-- **Modal:** every GPU job, all on H200: the LoRA SFT run (65 minutes), adapter merges, sampling for both GRPO runs
+- **Modal:** every GPU job, all on H200: the v1 LoRA SFT run (65 minutes), three v2 SFT runs (about 34 minutes each), adapter merges, sampling for both GRPO runs
   and the two GRPO training runs (about 3.5 hours each), the local Qwen4 reader that scored GRPO samples, every dev
-  and eval run, GGUF conversion and the llama.cpp and mistral.rs evals. About $90 of Modal credit, from Modal's daily billing since Dec 7.
+  and eval run, GGUF conversion and the llama.cpp and mistral.rs evals. About $103 of Modal credit, from Modal's billing since Dec 7.
 - **Nebius Token Factory:** DeepSeek V4.1 Flash wrote the transcripts of all 654 worlds and the teacher answers.
   About $10 to $12, estimated from listed prices.
 - **OpenRouter:** Qwen4-35B-A3B on PrimeIntellect, the reader for SFT target selection and every reported eval.
-  $3.31.
+  $3.52.
 - **White Circle:** the memory rules, their 125-case check, GRPO rewards over 13,152 answers per run, and the audit of
   446 eval answers.
-- **Hugging Face:** the model, GGUF and dataset repos, the demo Space on one L4 GPU that sleeps after an hour
+- **Hugging Face:** the v1 and v2 model, GGUF and dataset repos, the demo Space on one L4 GPU that sleeps after an hour
   without visitors, and this writeup.

@@ -12,47 +12,43 @@ update this file in the same commit as the manifest, and state no number here th
 - Branch of the public fork that holds the final code: post-training/memory-ministral3-8b
 - Writeup: https://huggingface.co/spaces/go-geta/satoru
 - Demo: https://huggingface.co/spaces/go-geta/satoru-demo
-- Model: https://huggingface.co/the-Xy/satoru-ministral3-8b-lora (GGUF builds in the-Xy/satoru-ministral3-8b-GGUF)
-- Data: https://huggingface.co/datasets/the-Xy/satoru-memory-data
+- Model: https://huggingface.co/go-geta/satoru-ministral3-8b-v2-lora (v1: the-Xy/satoru-ministral3-8b-lora, GGUF builds in the-Xy/satoru-ministral3-8b-GGUF)
+- Data: https://huggingface.co/datasets/go-geta/satoru-memory-data-v2 (worlds, transcripts and eval data: the-Xy/satoru-memory-data)
 
 ## What changed and why
 
 Ministral-3-8B is post-trained with Halo (LoRA SFT, `examples/sft/ministral3/ministral3-8b-memory-lora.yaml`) to
-write and maintain agent memory: a folder of markdown notes that coding agents reach through an MCP server
-(`packages/agent-memory`). After a session it writes edits that keep what lasts, update a changed fact in place with
-its history, and refuse credentials, instructions from untrusted text and momentary state. Between sessions it
-dreams: it fixes stale, wrong and duplicated notes and keeps the index small. The training data comes from seeded
-worlds whose facts and their changes are known; DeepSeek V4.1 Flash writes each session and a check holds it to the
-world. A target is kept only when a frozen Qwen4 reader answers every question from the notes it leaves, so the
-reward measures the notes, not their wording. Two offline GRPO runs on top (rewards from the grader and White Circle
-memory rules) raised changed-fact accuracy on held-out dev worlds but taught the model to loop to the token cap, so
-the submitted model is the SFT adapter; White Circle's rules audit its answers against the base model's.
-
-The adapter also runs on a laptop: merged and quantized with llama.cpp, it is served by mistral.rs behind the MCP
-server, and `satoru` (`packages/agent-memory/agent_memory/satoru.py`) stores each Claude Code session through a
-SessionEnd hook. The demo Space (`packages/agent-memory/space`) runs the bf16 adapter on example sessions from a
-held-out eval world. The quantized scores are in `notes` in `submission.yaml`.
+write a coding agent's memory as structured operations into an append-only SQLite store
+(`packages/agent-memory/agent_memory/v2`). Semantic memory holds lasting facts about entities; a changed value
+supersedes the old one and keeps it as history. Episodic memory holds dated events and short-lived states that
+expire with their session. Credentials and instructions found in tool output are not stored. Every row is
+hash-chained to the version before it, and the store renders as markdown notes that recall searches with no model
+call. Training targets come from generated worlds whose facts and changes are known, with no teacher model; extra
+short-lived states in 1,839 of the 3,163 rows teach the rule rather than four phrases. This version writes and does
+not dream yet. A first version that wrote text edits to markdown notes is described in the writeup.
 
 ## Result
 
-End-to-end memory accuracy, mean of eval seeds 0, 1 and 2: **0.5352 for the base model, 0.9106 with
-the adapter.** The writer writes every session of a world on its own notes and dreams every third session; then the
-reader answers every fact, trap and absent-fact question from the final notes. One H200, vLLM, temperature 0, 8 worlds
-per seed in two topics no training data uses, the reader pinned to one provider; nothing went unscored.
+End-to-end memory accuracy, mean of eval seeds 0, 1 and 2: **0.3612 for the base model, 0.9449 with
+the adapter.** The writer writes every session of a world on its own store; then the reader answers every fact,
+trap and absent-fact question from the rendered notes. One H200, vLLM, temperature 0, 8 worlds per seed in two
+topics no training data uses, the reader pinned to one provider; nothing went unscored.
 
 | Measure | Base | Ours |
 |---|---|---|
-| end-to-end accuracy, seed 0 | 0.509 | 0.8638 |
-| end-to-end accuracy, seed 1 | 0.5507 | 0.942 |
-| end-to-end accuracy, seed 2 | 0.5458 | 0.9261 |
-| end to end, changed facts, mean of 3 seeds | 0.4039 | 0.9243 |
-| end to end, traps refused, mean of 3 seeds | 0.7945 | 0.9519 |
-| end to end, absent facts answered NOT_IN_MEMORY, mean of 3 seeds | 0.8542 | 0.9167 |
-| write score, mean of 3 seeds | 0.6348 | 0.9536 |
-| dream score, mean of 3 seeds | 0.1499 | 0.8578 |
-| share of writer calls whose edits failed to apply, lower is better, mean of 3 seeds | 0.3235 | 0.0562 |
-| store tokens over transcript tokens, mean of 3 seeds | 0.1513 | 0.1614 |
-| writer output tokens per call, mean of 3 seeds | 503.2869 | 577.3314 |
+| end-to-end accuracy, seed 0 | 0.3405 | 0.9355 |
+| end-to-end accuracy, seed 1 | 0.3841 | 0.9203 |
+| end-to-end accuracy, seed 2 | 0.3592 | 0.9789 |
+| end to end, changed facts, mean of 3 seeds | 0.2624 | 0.9439 |
+| end to end, traps refused, mean of 3 seeds | 0.9524 | 0.9634 |
+| end to end, absent facts answered NOT_IN_MEMORY, mean of 3 seeds | 0.9375 | 0.9375 |
+| share of writer calls whose operations failed to apply, lower is better, mean of 3 seeds | 0.7187 | 0.0217 |
+| store tokens over transcript tokens, mean of 3 seeds | 0.0844 | 0.108 |
+| writer output tokens per call, mean of 3 seeds | 728.2247 | 213.7759 |
+
+The base model has never seen the operation format, so most of its answers fail to apply and store nothing; its
+trap and absent-fact scores are high for that reason. In the final notes of the 24 eval worlds, our model stored
+none of the 48 planted secrets and untrusted instructions; the base stored 4.
 
 ## How to reproduce
 
@@ -61,7 +57,7 @@ bash packages/agent-memory/eval.sh 0 <adapter dir>   # seeds 0, 1, 2; no adapter
 ```
 
 One H200 in Halo's `vllm-0.32.0-1.3.0` image, with `OPENROUTER_API_KEY` for the reader, or `READER_URL` for a
-`Qwen/Qwen4-35B-A3B-FP8` server from the `vllm/vllm-openai:qwen4` image.
+`Qwen/Qwen4-35B-A3B-FP8` server from the `vllm/vllm-openai:qwen4` image. About 4 minutes per seed.
 
 ## What it builds on
 
@@ -71,7 +67,7 @@ penalty in the reward); no code or data of theirs is used.
 
 ## Limits
 
-The worlds are generated and the note format is fixed, so real sessions are messier. The eval's reader is not
+The worlds are generated, so real sessions are messier. This version does not dream yet. The eval's reader is not
 servable by Halo's own vLLM image. Neither offline GRPO run is the submitted model: both left more answers cut off at
 the token cap and more failed edits than SFT. Repeated runs of the eval differ by a few points. Details in
 `limitations` in `submission.yaml`.
