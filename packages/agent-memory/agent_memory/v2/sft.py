@@ -35,7 +35,7 @@ def world_rows(world: World, transcripts: dict[int, str]) -> Iterator[dict]:
 def dataset_rows(data_dir: Path) -> list[dict]:
     """The SFT rows of every world in ``data_dir``."""
     by_world = load_transcripts(data_dir)
-    rows = []
+    rows: list[dict] = []
     for world in load_worlds(data_dir):
         texts = {t.session: t.text for t in resolve_world_transcripts(world, by_world)}
         rows.extend(world_rows(world, texts))
