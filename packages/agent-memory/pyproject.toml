@@ -32,5 +32,6 @@ extend = "../../pyproject.toml"
 "agent_memory/overlap.py" = ["T20"]
 "agent_memory/satoru.py" = ["T20"]
 "agent_memory/v2/evaluate.py" = ["T20"]
+"agent_memory/v2/augment.py" = ["T20"]
 "agent_memory/v2/sft.py" = ["T20"]
 "tests/**" = ["E402", "T20"]
