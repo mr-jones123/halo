@@ -7,10 +7,10 @@ update this file in the same commit as the manifest, and state no number here th
 
 - Track: ft-mistral
 - Model: mistralai/Ministral-3-8B-Instruct-2512-BF16
-- Best-use tracks: modal, nebius, openrouter, white-circle
+- Best-use tracks: modal, nebius, openrouter, white-circle, lovable
 - Team lead: @mr-jones123
 - Branch of the public fork that holds the final code: post-training/memory-ministral3-8b
-- Writeup: https://huggingface.co/spaces/go-geta/satoru
+- Writeup: https://satoru-pixel-quest.lovable.app/
 - Demo: https://huggingface.co/spaces/go-geta/satoru-demo
 - Model: https://huggingface.co/go-geta/satoru-ministral3-8b-v2-lora (v1: the-Xy/satoru-ministral3-8b-lora, GGUF builds in the-Xy/satoru-ministral3-8b-GGUF)
 - Data: https://huggingface.co/datasets/go-geta/satoru-memory-data-v2 (worlds, transcripts and eval data: the-Xy/satoru-memory-data)

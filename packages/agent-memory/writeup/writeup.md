@@ -253,4 +253,5 @@ points. The local Mac setup was checked for prompt parity and speed, not scored.
 - **White Circle:** the memory rules, their 125-case check, GRPO rewards over 13,152 answers per run, and the audit of
   446 eval answers.
 - **Hugging Face:** the v1 and v2 model, GGUF and dataset repos, the demo Space on one L4 GPU that sleeps after an hour
-  without visitors, and this writeup.
+  without visitors, and an earlier copy of this writeup.
+- **Lovable:** the public writeup page, https://satoru-pixel-quest.lovable.app/.
